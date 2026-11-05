@@ -519,6 +519,9 @@ $("download").onclick = () => {
 const display = setupDisplayControls({
   doc: document,
   nav: navigator,
+  video: v,
+  clock: $("movieTime"),
+  fallbackButton: $("wakeFallback"),
   screen: $("screen"),
   button: $("fullscreen"),
   exitButton: $("exitFullscreen"),

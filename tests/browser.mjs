@@ -65,6 +65,71 @@ try {
       () => document.querySelector("video").duration > 0,
     );
   }
+  for (const page of pages)
+    assert.match(
+      await page.locator("#movieTime").textContent(),
+      /00:00:00 \/ 00:00:30/,
+    );
+  // Exercise the real vendored video fallback with the native API absent.
+  // This is API feature simulation, not proof of physical power management.
+  const fallbackContext = await browser.newContext({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 9; KFMAWI) AppleWebKit/537.36 Chrome/100.0.0.0 Safari/537.36",
+  });
+  try {
+    await fallbackContext.addInitScript(() => {
+      delete Object.getPrototypeOf(navigator).wakeLock;
+      delete navigator.wakeLock;
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (this.title === "No Sleep") window.__helperVideo = this;
+        return play.apply(this, args);
+      };
+    });
+    const c = await fallbackContext.newPage();
+    c.setDefaultTimeout(12000);
+    c.on("pageerror", (e) => errors.push(e.message));
+    await c.goto(`http://127.0.0.1:${app.server.address().port}`);
+    assert.equal(await c.locator("#wakeFallback").isVisible(), true);
+    await c.locator("#wakeFallback").click();
+    assert.match(
+      await c.locator("#wakeStatus").textContent(),
+      /prepare this screen first/,
+    );
+    await c.locator("#file").setInputFiles(join(dir, "movie.mp4"));
+    await c.waitForFunction(() => document.querySelector("video").duration > 0);
+    await c.locator("#create").click();
+    await c.waitForFunction(
+      () => document.querySelector("#players").children.length === 1,
+    );
+    await c.locator("#prepare").click();
+    await c.locator("#wakeFallback").click();
+    await c.waitForFunction(() =>
+      document
+        .querySelector("#wakeStatus")
+        .textContent.includes("helper is running"),
+    );
+    await c.locator("#play").click();
+    await c.waitForFunction(
+      () =>
+        document.querySelector("#video").currentTime > 1 &&
+        window.__helperVideo?.currentTime > 0 &&
+        !window.__helperVideo.paused,
+    );
+    await c.locator("#fullscreen").click();
+    await c.waitForFunction(() => document.fullscreenElement?.id === "screen");
+    assert.equal(await c.locator("#movieTime").isVisible(), true);
+    await c.locator("#exitFullscreen").click();
+    await c.locator("#keepAwake").uncheck();
+    await c.waitForFunction(() => window.__helperVideo.paused);
+    await c.locator("#keepAwake").check();
+    await c.waitForFunction(() => !window.__helperVideo.paused);
+    console.log(
+      "Real NoSleep video fallback starts alongside movie, stops/restarts on opt-out, and fullscreen clock is visible",
+    );
+  } finally {
+    await fallbackContext.close();
+  }
   console.log("Files loaded");
   const [a, b] = pages;
   assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);
@@ -211,6 +276,10 @@ try {
   for (const p of pages)
     await p.waitForFunction(
       () => Math.abs(document.querySelector("video").currentTime - 10) < 0.2,
+    );
+  for (const page of pages)
+    await page.waitForFunction(() =>
+      document.querySelector("#movieTime").textContent.startsWith("00:00:10 /"),
     );
   // A pause that supersedes an outstanding play must preserve preparation.
   await b.locator("video").evaluate((video) => {

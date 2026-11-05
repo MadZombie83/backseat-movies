@@ -31,6 +31,13 @@
         /></label>
         <div id="screen" class="screen">
           <video id="video" playsinline preload="auto"></video>
+          <output
+            id="movieTime"
+            class="movieclock"
+            aria-label="Movie time"
+            aria-live="off"
+            >00:00:00 / --:--:--</output
+          >
           <div class="fullscreenbar">
             <button id="exitFullscreen">Exit fullscreen</button>
             <button id="fsPlay" hidden disabled>Play together</button>
@@ -45,6 +52,9 @@
           when supported</label
         >
         <p id="wakeStatus" role="status"></p>
+        <button id="wakeFallback" hidden>
+          Try keep-awake helper (experimental)
+        </button>
         <p id="media">No movie selected</p>
         <div class="settings">
           <label
@@ -139,6 +149,7 @@
         this page open. This prototype needs a running local companion.
       </footer>
     </main>
+    <script src="/vendor/NoSleep.min.js"></script>
     <script type="module" src="/app.mjs"></script>
   </body>
 </html>

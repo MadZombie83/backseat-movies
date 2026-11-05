@@ -47,3 +47,11 @@ User reports the Fire HD 10s stay synchronized for several minutes, calibration 
 Added local fullscreen with an explicit Exit and parent Play/Pause controls, plus optional screen wake lock with visible status and opt-out. Ordinary LAN HTTP lacks the secure context needed by the explicit wake-lock API; the UI tells users to test fullscreen and use the tablet display timeout fallback if necessary. Fullscreen alone is not claimed to fix Fire sleep.
 
 Validation: 10 Node protocol/math/wake-lifecycle tests pass. Wake-lock grant/release, visibility reacquisition, opt-out during a pending grant, denied request and OS revocation are tested with fake sentinels, not real tablet power management. Browser checks exercise actual desktop fullscreen entry/exit and parent fullscreen commands, plus a simulated unsupported wake-lock API and the existing sync/calibration/recovery/offline checks. Browser power behavior is not inferred from headless tests.
+
+## Follow-up: counter and experimental HTTP sleep fallback
+
+User reports the tablets timed out again during fullscreen viewing. The film scene alone did not establish an exact playback position or test duration. Added an elapsed/total movie counter in normal and fullscreen modes so future reports can include the displayed position.
+
+Added an explicit, optional NoSleep.js 0.12.0 video fallback for eligible Android/Fire browsers without native wake lock. The new button requires a local tap after preparation. The helper uses embedded local media and releases on opt-out or session/page lifecycle changes. No changes were made to clock synchronization or calibration.
+
+Validation: 12 Node tests pass, including unknown/hour/seek movie-time formatting and fallback release/interruption. Browser checks actually play the unmodified NoSleep helper video alongside a generated movie, verify opt-out/re-enable and fullscreen counter visibility, and run the existing calibration, pause/seek, recovery, signaling and offline tests. For that test the browser uses an Android user agent and removes its native wake-lock property; this is feature simulation on desktop Chrome, not a Fire device test or a physical sleep test. Actual Fire sleep prevention and decoder/battery impact remain unverified.

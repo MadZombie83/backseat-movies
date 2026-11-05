@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWakeManager } from "../public/display.mjs";
+import {
+  createWakeManager,
+  formatMovieTime,
+  fallbackWakeRequest,
+} from "../public/display.mjs";
 class Sentinel extends EventTarget {
   released = false;
   async release() {
@@ -74,4 +78,40 @@ test("denial and system revocation are reported without a request loop", async (
   await sentinel.release();
   assert.equal(messages.at(-1), "released");
   assert.equal(attempts, 2);
+});
+
+test("movie clock formats seek positions, hours and unknown duration", () => {
+  assert.equal(formatMovieTime(0), "00:00:00");
+  assert.equal(formatMovieTime(65.9), "00:01:05");
+  assert.equal(formatMovieTime(3723), "01:02:03");
+  for (const value of [NaN, Infinity, -1])
+    assert.equal(formatMovieTime(value), "--:--:--");
+});
+test("video fallback releases its driver and reports an interrupted helper", async () => {
+  const video = new EventTarget();
+  video.paused = false;
+  let disables = 0;
+  const driver = {
+    noSleepVideo: video,
+    isEnabled: false,
+    enable: async () => {
+      driver.isEnabled = true;
+      video.paused = false;
+    },
+    disable: () => {
+      disables++;
+      driver.isEnabled = false;
+      video.paused = true;
+      video.dispatchEvent(new Event("pause"));
+    },
+  };
+  const request = fallbackWakeRequest(driver);
+  const first = await request();
+  await first.release();
+  assert.equal(disables, 1);
+  assert.equal(first.released, true);
+  const second = await request();
+  video.paused = true;
+  video.dispatchEvent(new Event("pause"));
+  assert.equal(second.released, true);
 });

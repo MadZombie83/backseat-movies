@@ -52,3 +52,9 @@ Save diagnostics from both screens after any failure. They include browser versi
 On each Fire HD 10, tap Fullscreen after preparing/joining. Leave playback running longer than its normal screen timeout. Confirm it stays on, preserves synchronization/calibration, and Exit fullscreen works. Parent fullscreen Play/Pause should still control the room. Record whether Silk actually prevents sleep.
 
 On the current LAN HTTP address, expect the explicit screen wake-lock API to be unavailable. A wake-lock status is not a promise that fullscreen prevents sleep. If it still sleeps, use a longer display timeout for this test; secure HTTPS or a future native companion remains an option if browser sleep behavior is insufficient. On supported secure origins, verify the lock releases when unchecked/hidden/disconnected and resumes after returning to a prepared session. Do not change household networking to run this check.
+
+## Next sleep retry: local helper and timestamp
+
+Fullscreen alone timed out in the user's subsequent test. Refresh the updated page, rejoin, select the file and prepare. On each Fire, tap **Try keep-awake helper (experimental)** if shown, confirm the status says the helper is running, then enter fullscreen. Keep the laptop calibration unchanged.
+
+The elapsed/total counter remains visible. Record its position if sleep happens again, the helper status after waking, and whether synchronization/audio changed. A running helper status is not evidence of OS sleep prevention. Uncheck Keep screen awake to stop the workaround. If the button is absent, record browser capabilities instead of assuming the fallback was enabled.

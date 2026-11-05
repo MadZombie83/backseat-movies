@@ -10,6 +10,8 @@ const assets = new Map(
     "index.html",
     "app.mjs",
     "display.mjs",
+    "vendor/NoSleep.min.js",
+    "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
     "style.css",
     "sw.js",

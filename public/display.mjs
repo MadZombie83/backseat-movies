@@ -1,3 +1,35 @@
+export function formatMovieTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--";
+  const total = Math.floor(seconds);
+  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}
+
+// Adapt the opted-in video fallback to the same release lifecycle as a native lock.
+export function fallbackWakeRequest(driver) {
+  return async () => {
+    await driver.enable();
+    const sentinel = new EventTarget();
+    sentinel.released = false;
+    const video = driver.noSleepVideo;
+    const events = ["pause", "ended", "error"];
+    const stopped = () => {
+      if (sentinel.released) return;
+      sentinel.released = true;
+      for (const event of events) video?.removeEventListener(event, stopped);
+      sentinel.dispatchEvent(new Event("release"));
+    };
+    for (const event of events) video?.addEventListener(event, stopped);
+    sentinel.release = async () => {
+      stopped();
+      driver.disable();
+    };
+    if (!driver.isEnabled || video?.paused) stopped();
+    return sentinel;
+  };
+}
+
 // The browser can revoke a wake lock at any time. Never spin on a denial or
 // immediately reacquire a system-released lock (for example, on low battery).
 export function createWakeManager({ request, report }) {
@@ -57,6 +89,9 @@ export function createWakeManager({ request, report }) {
 export function setupDisplayControls({
   doc,
   nav,
+  video,
+  clock,
+  fallbackButton,
   screen,
   button,
   exitButton,
@@ -68,6 +103,30 @@ export function setupDisplayControls({
 }) {
   const supported =
     globalThis.isSecureContext && typeof nav.wakeLock?.request === "function";
+  // Only the Android video fallback is enabled. The library's legacy iOS
+  // reload workaround is deliberately excluded, as is fallback after an OS
+  // refusal of the native API.
+  const fallbackSupported =
+    !supported &&
+    /Android|Silk/i.test(nav.userAgent) &&
+    !("wakeLock" in nav) &&
+    typeof globalThis.NoSleep === "function";
+  const fallback = fallbackSupported ? new globalThis.NoSleep() : null;
+  let fallbackArmed = false;
+  fallbackButton.hidden = !fallbackSupported;
+  function updateClock() {
+    clock.textContent = `${formatMovieTime(video.currentTime)} / ${formatMovieTime(video.duration)}`;
+  }
+  for (const event of [
+    "loadedmetadata",
+    "durationchange",
+    "timeupdate",
+    "seeked",
+    "emptied",
+    "ended",
+  ])
+    video.addEventListener(event, updateClock);
+  updateClock();
   const messages = {
     active: "Screen wake lock is active while this session is prepared.",
     requesting: "Requesting screen wake lock…",
@@ -79,15 +138,23 @@ export function setupDisplayControls({
       "The browser could not keep the screen awake. Try Fullscreen or extend the tablet’s display timeout.",
     "release-failed": "The browser could not release the wake lock normally.",
   };
-  const manager = supported
-    ? createWakeManager({
-        request: () => nav.wakeLock.request("screen"),
-        report: (state, error) => {
-          wakeStatus.textContent = messages[state];
-          if (error) log("Wake lock: " + error.name);
-        },
-      })
-    : null;
+  const manager =
+    supported || fallbackSupported
+      ? createWakeManager({
+          request: supported
+            ? () => nav.wakeLock.request("screen")
+            : fallbackWakeRequest(fallback),
+          report: (state, error) => {
+            wakeStatus.textContent =
+              fallbackSupported && state === "active"
+                ? "Experimental keep-awake helper is running. Sleep prevention still needs testing on this tablet."
+                : fallbackSupported && ["denied", "released"].includes(state)
+                  ? "Keep-awake helper stopped or was blocked. Tap Try keep-awake helper to retry."
+                  : messages[state];
+            if (error) log("Wake lock: " + error.name);
+          },
+        })
+      : null;
   function refresh() {
     if (!manager) {
       wakeStatus.textContent = checkbox.checked
@@ -95,11 +162,31 @@ export function setupDisplayControls({
         : "Screen wake lock is off.";
       return;
     }
+    if (fallbackSupported && checkbox.checked && !fallbackArmed) {
+      wakeStatus.textContent =
+        "Automatic wake lock is unavailable. After preparing, tap Try keep-awake helper for an experimental alternative.";
+      return;
+    }
     void manager.update({
-      wanted: checkbox.checked && !!sessionActive(),
+      wanted:
+        checkbox.checked &&
+        !!sessionActive() &&
+        (!fallbackSupported || fallbackArmed),
       visible: doc.visibilityState === "visible",
     });
   }
+  fallbackButton.onclick = () => {
+    if (!sessionActive()) {
+      wakeStatus.textContent =
+        "Join and prepare this screen first, then try the keep-awake helper.";
+      return;
+    }
+    checkbox.checked = true;
+    fallbackArmed = true;
+    // refresh calls enable/play synchronously before its first await, keeping
+    // the library's required user-gesture activation.
+    refresh();
+  };
   checkbox.addEventListener("change", refresh);
   doc.addEventListener("visibilitychange", refresh);
   globalThis.addEventListener("pageshow", refresh);

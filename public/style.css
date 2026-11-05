@@ -196,3 +196,23 @@ summary {
   color: #a9c4df;
   font-size: 14px;
 }
+
+.movieclock {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #000b;
+  color: #fff;
+  font:
+    14px system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.screen.is-fullscreen .movieclock {
+  bottom: 18px;
+  left: 18px;
+  font-size: 16px;
+}
