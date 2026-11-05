@@ -27,10 +27,24 @@
           Your movie stays on this device. Use the same file on every screen.
         </p>
         <label
-          >Movie file
-          <input id="file" type="file" accept="video/*,.mkv" /></label
-        ><video id="video" playsinline preload="auto"></video
-        ><button id="prepare">Prepare this screen</button>
+          >Movie file <input id="file" type="file" accept="video/*,.mkv"
+        /></label>
+        <div id="screen" class="screen">
+          <video id="video" playsinline preload="auto"></video>
+          <div class="fullscreenbar">
+            <button id="exitFullscreen">Exit fullscreen</button>
+            <button id="fsPlay" hidden disabled>Play together</button>
+            <button id="fsPause" hidden disabled>Pause everyone</button>
+          </div>
+        </div>
+        <button id="prepare">Prepare this screen</button>
+        <button id="fullscreen">Fullscreen</button>
+        <p id="fullscreenStatus" role="status"></p>
+        <label class="check"
+          ><input id="keepAwake" type="checkbox" checked /> Keep screen awake
+          when supported</label
+        >
+        <p id="wakeStatus" role="status"></p>
         <p id="media">No movie selected</p>
         <div class="settings">
           <label
@@ -122,7 +136,7 @@
       </details>
       <footer>
         Personal files · No account · No internet needed after setup<br />Keep
-        all screens awake. This prototype needs a running local companion.
+        this page open. This prototype needs a running local companion.
       </footer>
     </main>
     <script type="module" src="/app.mjs"></script>

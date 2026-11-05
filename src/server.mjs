@@ -9,6 +9,7 @@ const assets = new Map(
   [
     "index.html",
     "app.mjs",
+    "display.mjs",
     "sync.mjs",
     "style.css",
     "sw.js",

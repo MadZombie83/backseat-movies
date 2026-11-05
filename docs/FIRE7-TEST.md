@@ -1,4 +1,6 @@
-# Two 2022 Amazon Fire 7 tablets: first test
+# Fire tablet hardware checks
+
+Current user test hardware is **two Fire HD 10 tablets plus a Kubuntu laptop parent/player**. The original two 2022 Fire 7 target remains a separate planned hardware test.
 
 **No Fire device tests have been performed by Codex.** Keep this document as a recording checklist, not a passed-test report. Test while stationary. The prototype needs a laptop/computer running the companion; a third tablet is not required. Use a trusted private network.
 
@@ -44,3 +46,9 @@ Repeat the home Wi-Fi tests using the intended phone hotspot with mobile data **
 Use existing equipment to check whether the Fire exposes USB tethering or accepts a supported Ethernet adapter, whether the OS reports an IP address, and whether it can reach the companion. Record which device is host, adapter/cable model, charging availability, and routing. A USB-C-to-USB-C cable alone is not evidence of a network link. Do not make USB hardware a prerequisite until the two-tablet Wi-Fi gate passes.
 
 Save diagnostics from both screens after any failure. They include browser version/capabilities and recent status messages; review before sharing. Record date, network topology, file codec/bitrate/resolution, test length, drift observations, failure/recovery time. Repeat with four devices only after the two-Fire tests pass.
+
+## Current next check: fullscreen and sleep
+
+On each Fire HD 10, tap Fullscreen after preparing/joining. Leave playback running longer than its normal screen timeout. Confirm it stays on, preserves synchronization/calibration, and Exit fullscreen works. Parent fullscreen Play/Pause should still control the room. Record whether Silk actually prevents sleep.
+
+On the current LAN HTTP address, expect the explicit screen wake-lock API to be unavailable. A wake-lock status is not a promise that fullscreen prevents sleep. If it still sleeps, use a longer display timeout for this test; secure HTTPS or a future native companion remains an option if browser sleep behavior is insufficient. On supported secure origins, verify the lock releases when unchecked/hidden/disconnected and resumes after returning to a prepared session. Do not change household networking to run this check.

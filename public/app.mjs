@@ -1,3 +1,4 @@
+import { setupDisplayControls } from "./display.mjs";
 import {
   VERSION,
   clockSample,
@@ -54,13 +55,17 @@ const status = (t) => {
 const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
-const ready = () => send({ type: "ready", ready: prepared, media });
+const ready = () => {
+  send({ type: "ready", ready: prepared, media });
+  display.refresh();
+};
 function save() {
   sessionStorage.setItem("pair", JSON.stringify(creds));
 }
 function connect(create = false) {
   if (ws) ws.close();
   connected = false;
+  display.refresh();
   seq = -1;
   samples = [];
   offset = 0;
@@ -92,6 +97,7 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
         `Open ${location.origin} on each screen. Join code: ${m.code}`;
@@ -114,7 +120,9 @@ function connect(create = false) {
     if (m.type === "state") {
       host = m.host;
       peers = m.players;
-      for (const b of ["play", "pause", "seek"]) $(b).disabled = host !== id;
+      for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
+        $(b).disabled = host !== id;
+      for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
@@ -131,6 +139,7 @@ function connect(create = false) {
           v.playbackRate = 1;
           if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
         } else schedulePlay();
+        display.refresh();
         status(
           autoplayBlocked
             ? "Tap Prepare on this screen to allow playback with sound."
@@ -149,6 +158,7 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    display.refresh();
     prepared = false;
     playbackAuthorized = false;
     clearTimeout(playTimer);
@@ -283,6 +293,8 @@ for (const action of ["play", "pause", "seek"])
             ? targetTime(state, performance.now() + offset)
             : v.currentTime,
     });
+$("fsPlay").onclick = () => $("play").click();
+$("fsPause").onclick = () => $("pause").click();
 function renderTiming() {
   $("timing").value = timingDelayMs;
   $("timingValue").textContent =
@@ -456,6 +468,11 @@ const capabilities = {
   secureContext: isSecureContext,
   serviceWorker: "serviceWorker" in navigator,
   webRTC: "RTCPeerConnection" in window,
+  wakeLock:
+    isSecureContext && typeof navigator.wakeLock?.request === "function",
+  fullscreen: !!(
+    $("screen").requestFullscreen || $("screen").webkitRequestFullscreen
+  ),
   frameCallback: "requestVideoFrameCallback" in HTMLVideoElement.prototype,
   h264: v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'),
   userAgent: navigator.userAgent,
@@ -499,4 +516,16 @@ $("download").onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(u), 1000);
 };
+const display = setupDisplayControls({
+  doc: document,
+  nav: navigator,
+  screen: $("screen"),
+  button: $("fullscreen"),
+  exitButton: $("exitFullscreen"),
+  checkbox: $("keepAwake"),
+  wakeStatus: $("wakeStatus"),
+  fullscreenStatus: $("fullscreenStatus"),
+  sessionActive: () => connected && media && playbackAuthorized && !v.ended,
+  log,
+});
 if (creds) connect();

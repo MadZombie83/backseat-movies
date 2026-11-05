@@ -24,7 +24,7 @@ Every 250 ms, compare the calibrated local target with `video.currentTime`: with
 
 ## ADR 004 — Progressive enhancement and deployment
 
-Baseline: file picker, HTML video, WebSocket, manual address + code. Secure origins add a service-worker cached shell. WebRTC probe is optional and catches capability errors. UI does not depend on install support, File System Access API, WebCodecs or SharedArrayBuffer. Offline file persistence, wake lock and QR pairing are deferred until the Fire experiment passes.
+Baseline: file picker, HTML video, WebSocket, manual address + code. Secure origins add a service-worker cached shell. WebRTC probe is optional and catches capability errors. UI does not depend on install support, File System Access API, WebCodecs or SharedArrayBuffer. Offline file persistence and QR pairing remain deferred. Fullscreen and optional screen wake lock now enhance the baseline without requiring them for playback.
 
 All current assets are served locally. No mandatory accounts, analytics, CDN or internet services. Optional TLS terminates in the companion. Baseline private-LAN HTTP is intentionally labeled non-PWA/offline-shell-limited; HTTPS support is not a certificate distribution solution.
 
@@ -43,3 +43,11 @@ Run two real Fire 7 devices, same file and local network, 30 minutes with pause/
 A signed local delay is bounded to ±500 ms in 5 ms steps and stored in localStorage for this browser/origin. Positive means later: local target = max(0, room target − delay/1000). The adjustment applies during playback, pauses and seeks; near movie start the scheduled start is delayed when needed to avoid trying to play a negative timestamp. Parent commands use the canonical room target, not the calibrated parent playhead, so a parent nudge cannot shift everyone else's timeline.
 
 A manual adjustment seeks only the local player immediately. Automatic correction continues against its calibrated target, rather than undoing the adjustment. Changing browser address or audio output can require calibration again. Whole media timing moves together; this is not separate audio-track delay or sample-accurate audio distribution. The app does not listen to or measure speaker output. [MDN's currentTime reference](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/currentTime) explains that decimal precision is not a guarantee of presentation timing accuracy. Video-frame callbacks also cannot establish acoustic alignment.
+
+## Fullscreen and screen wake lock
+
+`public/display.mjs` owns local display behavior, independently of the sync protocol. Fullscreen requires a local tap; the app does not try to force remote devices into fullscreen. Standard and prefixed element fullscreen methods are feature-detected. An Exit button stays available; parent Play/Pause buttons delegate to the existing authorized commands. There are no native media controls that would independently seek or pause a child.
+
+When supported on a secure origin, a screen wake lock is requested while a player is connected, has granted playback permission, and has a loaded movie that has not ended. It stays requested through ordinary pauses and buffering. It releases on disconnect, file change, end, user opt-out, or hiding/leaving the page. Visibility return retries acquisition for an active session; system revocation/denial is reported without a request loop. A late grant after opt-out is released. No wake-lock state crosses the network.
+
+Ordinary LAN HTTP generally cannot access the explicit API. The UI reports this and offers fullscreen/extended device timeout as a test fallback; neither fullscreen nor native video playback is claimed to prevent sleep on Silk without hardware evidence. No silent-video loop, screen-timeout changes, hidden OS configuration, or extra player is used. See [MDN Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API) and [Fullscreen](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen).

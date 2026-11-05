@@ -39,3 +39,11 @@ User now reports the laptop slightly ahead while the two Fire HD 10s remain sync
 Added Earlier/Later controls in 5 ms steps, ±500 ms range, reset, and persistence per browser/origin. Automatic drift checks run every 250 ms with a 10 ms deadband and gentler rate corrections for small errors; clock and telemetry traffic remains at 1 Hz. The calibrated target survives pauses/seeks, and parent commands remain on the room timeline.
 
 Verification: 7 protocol/math tests pass, including calibrated target signs/bounds, delayed zero-position starts and convergence of a simulated 50 ms clock/playhead error. Two-browser tests exercise a deliberate 250 ms local delay, another player's unchanged target, parent pause/resume/seek, reset, 5 ms buttons, and reload persistence, plus the existing playback/recovery checks. Timing controls describe requested adjustments; no 5 ms physical audio precision or echo elimination has been demonstrated. Fire HD 10/laptop retest required.
+
+## Follow-up: fullscreen and sleep handling
+
+User reports the Fire HD 10s stay synchronized for several minutes, calibration survives pauses/restarts, and slight automatic corrections are audible. The tablets then time out and turn their screens off. Fullscreen preventing sleep was a user hypothesis, not a completed test. Longer playback, physical sleep prevention, exact duration, OS/browser versions and output latency remain unverified by Codex.
+
+Added local fullscreen with an explicit Exit and parent Play/Pause controls, plus optional screen wake lock with visible status and opt-out. Ordinary LAN HTTP lacks the secure context needed by the explicit wake-lock API; the UI tells users to test fullscreen and use the tablet display timeout fallback if necessary. Fullscreen alone is not claimed to fix Fire sleep.
+
+Validation: 10 Node protocol/math/wake-lifecycle tests pass. Wake-lock grant/release, visibility reacquisition, opt-out during a pending grant, denied request and OS revocation are tested with fake sentinels, not real tablet power management. Browser checks exercise actual desktop fullscreen entry/exit and parent fullscreen commands, plus a simulated unsupported wake-lock API and the existing sync/calibration/recovery/offline checks. Browser power behavior is not inferred from headless tests.

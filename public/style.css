@@ -149,3 +149,50 @@ li {
 summary {
   cursor: pointer;
 }
+
+.screen {
+  position: relative;
+}
+.fullscreenbar {
+  display: none;
+}
+.screen.is-fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: #020915;
+}
+.screen.is-fullscreen video {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  object-fit: contain;
+}
+.screen.is-fullscreen .fullscreenbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: linear-gradient(#000b, transparent);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  display: inline;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+}
+#wakeStatus,
+#fullscreenStatus {
+  color: #a9c4df;
+  font-size: 14px;
+}

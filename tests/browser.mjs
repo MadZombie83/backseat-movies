@@ -48,6 +48,12 @@ try {
     const ctx = await browser.newContext({
       viewport: { width: 1024, height: 600 },
     });
+    // One client exercises the unsupported-wake-lock fallback without changing
+    // the browser security model or granting a real system permission.
+    if (i === 1)
+      await ctx.addInitScript(() =>
+        Object.defineProperty(navigator, "wakeLock", { value: undefined }),
+      );
     contexts.push(ctx);
     const page = await ctx.newPage();
     pages.push(page);
@@ -61,6 +67,22 @@ try {
   }
   console.log("Files loaded");
   const [a, b] = pages;
+  assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);
+  await b.locator("#fullscreen").click();
+  await b.waitForFunction(() => document.fullscreenElement?.id === "screen");
+  assert.equal(await b.locator("#fsPlay").isVisible(), false);
+  await b.locator("#exitFullscreen").click();
+  await b.waitForFunction(() => document.fullscreenElement === null);
+  await b.locator("#keepAwake").uncheck();
+  assert.equal(
+    await b.locator("#wakeStatus").textContent(),
+    "Screen wake lock is off.",
+  );
+  await b.locator("#keepAwake").check();
+  console.log(
+    "Real browser fullscreen enter/exit and unsupported wake-lock fallback passed",
+  );
+
   await a.locator("#create").click();
   await a.waitForFunction(
     () => document.querySelector("#code").value.length === 6,
@@ -103,6 +125,18 @@ try {
     JSON.stringify(times),
   );
   console.log("Two-browser local playback passed:", times);
+  await a.locator("#fullscreen").click();
+  await a.waitForFunction(() => document.fullscreenElement?.id === "screen");
+  await a.locator("#fsPause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  await a.locator("#fsPlay").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  await a.locator("#exitFullscreen").click();
+  await a.waitForFunction(() => document.fullscreenElement === null);
+  console.log("Parent fullscreen controls coordinate both screens");
+
   await b.locator("#prepare").click();
   assert.equal(await b.locator("video").evaluate((v) => v.paused), false);
   await a.getByText("Fine-tune this screen", { exact: true }).click();
