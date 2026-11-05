@@ -20,7 +20,7 @@ Parent commands are authoritative. Joining, disconnecting, a readiness failure, 
 
 Use monotonic `performance.now()` on server and clients. Each client pings every second. Estimate offset = server timestamp − (send+receive)/2, retaining the lowest-RTT sample of the most recent 20; this reduces queueing noise but assumes approximately symmetric latency. An initial sample is requested at connect. Server play epoch is 800 ms in the future. A monotonic target position advances from that epoch. Client ignores stale sequence numbers. Scheduled callbacks are canceled on new state/disconnect.
 
-Once per second, compare target with `video.currentTime`: below 80 ms use normal speed, through 650 ms use 0.97/1.03 playback rate, above that seek. Thresholds are initial hypotheses. Report drift in milliseconds, not measured inter-display frame skew. Timer throttling, rendering latency, output pipelines and Bluetooth audio remain unmeasured. No frame lock promised. `requestVideoFrameCallback` availability is reported but not used for corrections yet.
+Every 250 ms, compare the calibrated local target with `video.currentTime`: within 10 ms use normal speed; for errors through 250 ms use 0.2–1% adaptive rate adjustment; through 650 ms use 3%, above that seek. Clock pings and telemetry remain once per second. Thresholds are initial hypotheses, not demonstrated speaker synchronization accuracy. Report drift in milliseconds, not measured inter-display frame skew. Timer throttling, rendering latency, output pipelines and Bluetooth audio remain unmeasured. No frame lock promised. `requestVideoFrameCallback` availability is reported but not used for corrections yet.
 
 ## ADR 004 — Progressive enhancement and deployment
 
@@ -37,3 +37,9 @@ Capacity 4 includes parent. No host transfer, expulsion, separate controller rol
 ## Next decision gate
 
 Run two real Fire 7 devices, same file and local network, 30 minutes with pause/seek/buffer/rejoin. Aim for reported drift generally under 250 ms and recovery within 5 seconds after parent restart, then measure actual screen skew using a burned-in timecode video. If the web player succeeds, refine pairing and packaging. If only discovery/hosting fails, build a companion. If playback itself fails, evaluate an Android player adapter without changing protocol. Four-device and mixed-platform tests follow the two-Fire gate. USB-C networking is a separate feasibility experiment, not a planned prerequisite.
+
+## Per-screen calibration
+
+A signed local delay is bounded to ±500 ms in 5 ms steps and stored in localStorage for this browser/origin. Positive means later: local target = max(0, room target − delay/1000). The adjustment applies during playback, pauses and seeks; near movie start the scheduled start is delayed when needed to avoid trying to play a negative timestamp. Parent commands use the canonical room target, not the calibrated parent playhead, so a parent nudge cannot shift everyone else's timeline.
+
+A manual adjustment seeks only the local player immediately. Automatic correction continues against its calibrated target, rather than undoing the adjustment. Changing browser address or audio output can require calibration again. Whole media timing moves together; this is not separate audio-track delay or sample-accurate audio distribution. The app does not listen to or measure speaker output. [MDN's currentTime reference](https://developer.mozilla.org/en-US/docs/Web/API/HTMLMediaElement/currentTime) explains that decimal precision is not a guarantee of presentation timing accuracy. Video-frame callbacks also cannot establish acoustic alignment.

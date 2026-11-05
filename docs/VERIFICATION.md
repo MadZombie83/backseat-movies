@@ -31,3 +31,11 @@ User reports two **Fire HD 10** tablets playing in sync over Wi-Fi, both slightl
 Changes: seek during scheduled-start lead time and skip redundant small seeks at playback start; ignore stale/canceled play errors after a newer pause/seek; retain gesture authorization across buffering and automatically restore readiness on canplay. A genuine autoplay denial, new file or reconnect still requires preparation. The parent must explicitly restart playback. No fixed laptop timing offset was added; physical render/audio latency remains unmeasured.
 
 Regression coverage: injected delayed AbortError after a newer pause, ordinary pause/resume without another Prepare, simulated buffer readiness recovery without another Prepare, and genuine NotAllowedError still requiring a gesture. Existing sync protocol checks also pass. The changed startup and readiness behavior needs another Fire HD 10/laptop test.
+
+## Follow-up: timing correction and local calibration
+
+User now reports the laptop slightly ahead while the two Fire HD 10s remain synchronized, with a slight echo. The direction changed between tests; no measured millisecond offset or speaker-output timing is available. Do not label these observations as frame- or sample-accurate synchronization.
+
+Added Earlier/Later controls in 5 ms steps, ±500 ms range, reset, and persistence per browser/origin. Automatic drift checks run every 250 ms with a 10 ms deadband and gentler rate corrections for small errors; clock and telemetry traffic remains at 1 Hz. The calibrated target survives pauses/seeks, and parent commands remain on the room timeline.
+
+Verification: 7 protocol/math tests pass, including calibrated target signs/bounds, delayed zero-position starts and convergence of a simulated 50 ms clock/playhead error. Two-browser tests exercise a deliberate 250 ms local delay, another player's unchanged target, parent pause/resume/seek, reset, 5 ms buttons, and reload persistence, plus the existing playback/recovery checks. Timing controls describe requested adjustments; no 5 ms physical audio precision or echo elimination has been demonstrated. Fire HD 10/laptop retest required.

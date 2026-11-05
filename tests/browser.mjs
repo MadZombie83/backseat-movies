@@ -105,6 +105,58 @@ try {
   console.log("Two-browser local playback passed:", times);
   await b.locator("#prepare").click();
   assert.equal(await b.locator("video").evaluate((v) => v.paused), false);
+  await a.getByText("Fine-tune this screen", { exact: true }).click();
+  await a.locator("#timing").fill("250");
+  await a.locator("#timing").dispatchEvent("input");
+  assert.equal(await a.locator("#timingValue").textContent(), "250 ms later");
+  assert.equal(
+    await b.locator("#timingValue").textContent(),
+    "No timing adjustment",
+  );
+  await new Promise((r) => setTimeout(r, 1200));
+  const calibrated = await Promise.all(
+    pages.map((p) => p.locator("video").evaluate((v) => v.currentTime)),
+  );
+  assert.ok(
+    Math.abs(calibrated[1] - calibrated[0] - 0.25) < 0.15,
+    JSON.stringify(calibrated),
+  );
+  await a.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  const pausedCalibration = await Promise.all(
+    pages.map((p) => p.locator("video").evaluate((v) => v.currentTime)),
+  );
+  assert.ok(
+    Math.abs(pausedCalibration[1] - pausedCalibration[0] - 0.25) < 0.05,
+    JSON.stringify(pausedCalibration),
+  );
+  await a.locator("#position").fill("8");
+  await a.locator("#seek").click();
+  await a.waitForFunction(
+    () => Math.abs(document.querySelector("video").currentTime - 7.75) < 0.03,
+  );
+  await b.waitForFunction(
+    () => Math.abs(document.querySelector("video").currentTime - 8) < 0.03,
+  );
+  await a.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  await a.locator("#timingReset").click();
+  assert.equal(
+    await a.locator("#timingValue").textContent(),
+    "No timing adjustment",
+  );
+  await a.locator("#later").click();
+  assert.equal(await a.locator("#timingValue").textContent(), "5 ms later");
+  await a.locator("#earlier").click();
+  assert.equal(
+    await a.locator("#timingValue").textContent(),
+    "No timing adjustment",
+  );
+  console.log(
+    "Per-screen calibration, parent pause/resume, reset and 5 ms nudges passed",
+  );
   await b.locator("video").evaluate((v) => {
     v.currentTime = Math.max(0, v.currentTime - 2);
   });
@@ -197,7 +249,7 @@ try {
   );
   await a.locator("#play").click();
   await b.waitForFunction(() => !document.querySelector("video").paused);
-  await b.locator("summary").click();
+  await b.getByText("Connection checks", { exact: true }).click();
   await b.locator("#buffer").click();
   for (const p of pages)
     await p.waitForFunction(() => document.querySelector("video").paused);
@@ -213,7 +265,7 @@ try {
   console.log(
     "Pause, seek, per-screen volume/subtitles, buffer-all and readiness recovery passed",
   );
-  await a.locator("summary").click();
+  await a.getByText("Connection checks", { exact: true }).click();
   await a.locator("#rtc").click();
   await a.waitForFunction(() =>
     document
@@ -239,7 +291,9 @@ try {
   await a.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
+  await a.locator("#later").click();
   await a.reload();
+  assert.equal(await a.locator("#timingValue").textContent(), "5 ms later");
   await a.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await contexts[0].setOffline(true);
   await a.reload();

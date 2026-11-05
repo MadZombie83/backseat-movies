@@ -46,6 +46,37 @@
             >My subtitles (WebVTT) <input id="subs" type="file" accept=".vtt"
           /></label>
         </div>
+        <details>
+          <summary>Fine-tune this screen</summary>
+          <p>
+            If this screen sounds ahead, choose Later. If it sounds behind,
+            choose Earlier. This adjusts only this screen and is remembered in
+            this browser.
+          </p>
+          <label
+            >Timing adjustment
+            <input
+              id="timing"
+              type="range"
+              min="-500"
+              max="500"
+              step="5"
+              value="0"
+            />
+          </label>
+          <output id="timingValue" for="timing" aria-live="polite"
+            >No timing adjustment</output
+          >
+          <div>
+            <button id="earlier">Earlier 5 ms</button>
+            <button id="later">Later 5 ms</button>
+            <button id="timingReset">Reset timing</button>
+          </div>
+          <p>
+            Automatic sync stays on. Fine adjustment is best effort; several
+            speakers can still produce echo.
+          </p>
+        </details>
       </section>
       <section>
         <h2>2 · Gather your screens</h2>

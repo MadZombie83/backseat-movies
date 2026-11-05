@@ -32,14 +32,14 @@ On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the comp
 1. Copy the **same movie file** to every player, then select it on each screen. Start with MP4/H.264/AAC; filename extensions alone do not prove codec support.
 2. On one player choose **Start parent session**. On others enter the six-digit code and choose **Join session**.
 3. Tap **Prepare this screen** on every player. Then use **Play together** on the parent. Each preparation briefly plays with sound to exercise browser permission; it does not promise that all browsers retain autoplay permission.
-4. Parent controls play, pause, and seek in seconds. Each screen chooses its own volume and optional `.vtt` subtitles.
+4. Parent controls play, pause, and seek in seconds. Each screen chooses its own volume and optional `.vtt` subtitles. Under **Fine-tune this screen**, use Later if that screen sounds ahead and Earlier if it sounds behind. Adjust in 5 ms steps (range ±500 ms), or Reset timing. Only this browser is adjusted; the setting is remembered for the same app address. Automatic sync remains active and respects the adjustment.
 5. After buffering, playback stays paused while readiness recovers automatically; then the parent presses Play. A normal pause preserves preparation. After a disconnect or a genuine browser autoplay denial, reprepare the affected screen and have the parent restart. A reload requires selecting the movie again. Rejoin credentials live in that tab's session storage.
 
 The companion can run on a third computer while one Fire tablet acts as parent. A companion browser need not join. A parent who joins on a laptop counts as one of four players and must select and prepare the movie too. A separate non-playing remote is deferred.
 
 ## What this prototype does
 
-Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, ±3% rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
+Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, adaptive rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
 
 **This is not yet verified on either 2022 Fire 7 tablet.** See [verification](docs/VERIFICATION.md), [Fire 7 test guide](docs/FIRE7-TEST.md), [architecture](docs/ARCHITECTURE.md), and [browser investigation](docs/BROWSER-INVESTIGATION.md). The icon is an original temporary SVG, not the previously approved logo asset.
 

@@ -4,6 +4,9 @@ import {
   bestClock,
   targetTime,
   correction,
+  normalizeDelay,
+  playerTargetTime,
+  playerStartAt,
 } from "./sync.mjs";
 const $ = (id) => document.getElementById(id),
   v = $("video");
@@ -26,6 +29,15 @@ let ws,
   lastPong = 0,
   peers = [],
   rtc;
+let timingDelayMs = 0;
+try {
+  timingDelayMs = normalizeDelay(
+    Number(localStorage.getItem("backseatTimingDelayMs")),
+  );
+} catch {}
+const localTarget = () =>
+  playerTargetTime(state, performance.now() + offset, timingDelayMs);
+const localStartAt = () => playerStartAt(state, timingDelayMs);
 const logs = [];
 const log = (t) => {
   logs.push({ at: new Date().toISOString(), text: t });
@@ -117,21 +129,8 @@ function connect(create = false) {
         if (!state.playing) {
           v.pause();
           v.playbackRate = 1;
-          if (media)
-            v.currentTime = Math.min(
-              targetTime(state, performance.now() + offset),
-              v.duration || 0,
-            );
-        } else {
-          // Seek while the scheduled-start lead time is still available.
-          // Re-seeking at the start instant can delay a slower decoder.
-          if (media && state.at > performance.now() + offset)
-            alignPosition(targetTime(state, performance.now() + offset));
-          playTimer = setTimeout(
-            () => applyPlay(),
-            Math.max(0, state.at - (performance.now() + offset)),
-          );
-        }
+          if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
+        } else schedulePlay();
         status(
           autoplayBlocked
             ? "Tap Prepare on this screen to allow playback with sound."
@@ -165,6 +164,15 @@ function connect(create = false) {
       "Cannot reach companion. Check address, firewall, and hotspot isolation.",
     );
 }
+function schedulePlay() {
+  clearTimeout(playTimer);
+  if (media && localStartAt() > performance.now() + offset)
+    alignPosition(localTarget());
+  playTimer = setTimeout(
+    () => applyPlay(),
+    Math.max(0, localStartAt() - (performance.now() + offset)),
+  );
+}
 function alignPosition(position) {
   const target = Math.min(position, v.duration || 0);
   if (Math.abs(v.currentTime - target) > 0.08) v.currentTime = target;
@@ -175,7 +183,7 @@ async function applyPlay() {
     return;
   }
   const revision = seq;
-  alignPosition(targetTime(state, performance.now() + offset));
+  alignPosition(localTarget());
   try {
     await v.play();
   } catch (err) {
@@ -184,7 +192,11 @@ async function applyPlay() {
     if (revision !== seq || !state?.playing || !connected) return;
     if (err.name === "AbortError") {
       if (host === id)
-        send({ type: "command", action: "pause", position: v.currentTime });
+        send({
+          type: "command",
+          action: "pause",
+          position: targetTime(state, performance.now() + offset),
+        });
       else {
         prepared = false;
         send({ type: "buffer" });
@@ -264,8 +276,39 @@ for (const action of ["play", "pause", "seek"])
     send({
       type: "command",
       action,
-      position: action === "seek" ? Number($("position").value) : v.currentTime,
+      position:
+        action === "seek"
+          ? Number($("position").value)
+          : state
+            ? targetTime(state, performance.now() + offset)
+            : v.currentTime,
     });
+function renderTiming() {
+  $("timing").value = timingDelayMs;
+  $("timingValue").textContent =
+    timingDelayMs === 0
+      ? "No timing adjustment"
+      : `${Math.abs(timingDelayMs)} ms ${timingDelayMs > 0 ? "later" : "earlier"}`;
+}
+function setTiming(value) {
+  timingDelayMs = normalizeDelay(value);
+  try {
+    localStorage.setItem("backseatTimingDelayMs", String(timingDelayMs));
+  } catch {}
+  renderTiming();
+  // Apply a nudge immediately, even when smaller than the automatic deadband.
+  if (state && media) {
+    v.currentTime = Math.min(v.duration || 0, localTarget());
+    v.playbackRate = 1;
+    if (state.playing && v.paused && prepared) schedulePlay();
+  }
+  log(`This screen timing: ${timingDelayMs} ms later than room`);
+}
+$("timing").oninput = () => setTiming(Number($("timing").value));
+$("earlier").onclick = () => setTiming(timingDelayMs - 5);
+$("later").onclick = () => setTiming(timingDelayMs + 5);
+$("timingReset").onclick = () => setTiming(0);
+renderTiming();
 $("volume").oninput = () => {
   v.volume = Number($("volume").value);
 };
@@ -330,26 +373,33 @@ setInterval(() => {
     }
     send({ type: "ping", t0: performance.now() });
   }
+  if (connected && state)
+    send({
+      type: "telemetry",
+      drift: localTarget() - v.currentTime,
+      timingDelayMs,
+    });
+}, 1000);
+setInterval(() => {
   if (!connected || !state) return;
-  const drift = targetTime(state, performance.now() + offset) - v.currentTime;
+  const drift = localTarget() - v.currentTime;
   const c = correction(drift);
   if (
     state.playing &&
     prepared &&
-    performance.now() + offset >= state.at &&
-    !v.paused
+    performance.now() + offset >= localStartAt() &&
+    !v.paused &&
+    !v.seeking &&
+    v.readyState >= 3
   ) {
-    if (c.seek)
-      v.currentTime = Math.min(
-        v.duration,
-        targetTime(state, performance.now() + offset),
-      );
-    else v.playbackRate = c.rate;
+    if (c.seek) {
+      v.playbackRate = 1;
+      v.currentTime = Math.min(v.duration, localTarget());
+    } else v.playbackRate = c.rate;
   }
   $("sync").textContent =
-    `${state.playing ? "Playing" : "Paused"} · drift ${Math.round(drift * 1000)} ms · clock RTT ${Math.round(bestClock(samples)?.rtt || 0)} ms`;
-  send({ type: "telemetry", drift });
-}, 1000);
+    `${state.playing ? "Playing" : "Paused"} · drift ${Math.round(drift * 1000)} ms · clock RTT ${Math.round(bestClock(samples)?.rtt || 0)} ms · this screen: ${$("timingValue").textContent.toLowerCase()}`;
+}, 250);
 function peer(to) {
   rtc?.close();
   rtc = new RTCPeerConnection({ iceServers: [] });
@@ -429,7 +479,13 @@ $("download").onclick = () => {
     new Blob(
       [
         JSON.stringify(
-          { capabilities, logs, clock: bestClock(samples) },
+          {
+            capabilities,
+            logs,
+            clock: bestClock(samples),
+            timingDelayMs,
+            drift: state ? localTarget() - v.currentTime : null,
+          },
           null,
           2,
         ),
