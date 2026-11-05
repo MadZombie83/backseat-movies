@@ -23,3 +23,11 @@ Both 2022 Fire 7 tablets; Silk codec/file picker/microSD behavior; audible autop
 ## Reproduce
 
 See README for `npm test` and browser test commands. Use `docs/FIRE7-TEST.md` to record the next hardware gate. Do not use this development log as a claim of product readiness or universal browser compatibility.
+
+## Follow-up: pause recovery and initial hardware feedback
+
+User reports two **Fire HD 10** tablets playing in sync over Wi-Fi, both slightly ahead of the Kubuntu laptop used as parent/player. User also reports preparation being required again after a pause. These are user observations, not device tests performed by Codex, and tablet generation, Silk version, duration and measured skew were not supplied. Fire 7 remains an original candidate, not the hardware used in this first report.
+
+Changes: seek during scheduled-start lead time and skip redundant small seeks at playback start; ignore stale/canceled play errors after a newer pause/seek; retain gesture authorization across buffering and automatically restore readiness on canplay. A genuine autoplay denial, new file or reconnect still requires preparation. The parent must explicitly restart playback. No fixed laptop timing offset was added; physical render/audio latency remains unmeasured.
+
+Regression coverage: injected delayed AbortError after a newer pause, ordinary pause/resume without another Prepare, simulated buffer readiness recovery without another Prepare, and genuine NotAllowedError still requiring a gesture. Existing sync protocol checks also pass. The changed startup and readiness behavior needs another Fire HD 10/laptop test.

@@ -182,7 +182,10 @@ export function createApp({ now = () => performance.now() } = {}) {
           broadcast(room);
         } else if (m.type === "buffer") {
           member.ready = false;
-          pause(room, "A screen is buffering; prepare it and press Play");
+          pause(
+            room,
+            "A screen is buffering; wait until ready, then parent presses Play",
+          );
           broadcast(room);
         } else if (m.type === "telemetry") {
           member.drift = Number.isFinite(m.drift)

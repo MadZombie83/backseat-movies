@@ -18,6 +18,8 @@ let ws,
   connected = false,
   media = null,
   prepared = false,
+  playbackAuthorized = false,
+  autoplayBlocked = false,
   objectURL,
   subURL,
   playTimer,
@@ -51,6 +53,8 @@ function connect(create = false) {
   samples = [];
   offset = 0;
   prepared = false;
+  playbackAuthorized = false;
+  autoplayBlocked = false;
   clearTimeout(playTimer);
   v.pause();
   const socket = new WebSocket(
@@ -118,12 +122,21 @@ function connect(create = false) {
               targetTime(state, performance.now() + offset),
               v.duration || 0,
             );
-        } else
+        } else {
+          // Seek while the scheduled-start lead time is still available.
+          // Re-seeking at the start instant can delay a slower decoder.
+          if (media && state.at > performance.now() + offset)
+            alignPosition(targetTime(state, performance.now() + offset));
           playTimer = setTimeout(
             () => applyPlay(),
             Math.max(0, state.at - (performance.now() + offset)),
           );
-        status(state.reason);
+        }
+        status(
+          autoplayBlocked
+            ? "Tap Prepare on this screen to allow playback with sound."
+            : state.reason,
+        );
       }
     }
     if (m.type === "signal") {
@@ -138,6 +151,7 @@ function connect(create = false) {
     if (ws !== socket) return;
     connected = false;
     prepared = false;
+    playbackAuthorized = false;
     clearTimeout(playTimer);
     v.pause();
     status("Connection lost. Everyone pauses. Reconnecting…");
@@ -151,25 +165,50 @@ function connect(create = false) {
       "Cannot reach companion. Check address, firewall, and hotspot isolation.",
     );
 }
+function alignPosition(position) {
+  const target = Math.min(position, v.duration || 0);
+  if (Math.abs(v.currentTime - target) > 0.08) v.currentTime = target;
+}
 async function applyPlay() {
   if (!media || !prepared) {
     send({ type: "buffer" });
     return;
   }
-  v.currentTime = Math.min(
-    targetTime(state, performance.now() + offset),
-    v.duration,
-  );
+  const revision = seq;
+  alignPosition(targetTime(state, performance.now() + offset));
   try {
     await v.play();
-  } catch {
+  } catch (err) {
+    // A newer pause/seek can interrupt an outstanding play promise.
+    // That is not loss of the user's playback permission.
+    if (revision !== seq || !state?.playing || !connected) return;
+    if (err.name === "AbortError") {
+      if (host === id)
+        send({ type: "command", action: "pause", position: v.currentTime });
+      else {
+        prepared = false;
+        send({ type: "buffer" });
+        setTimeout(recoverReadiness, 700);
+      }
+      status("Playback was interrupted. Parent can retry Play.");
+      return;
+    }
     prepared = false;
-    ready();
-    status("Tap Prepare on this screen to allow playback with sound.");
+    if (err.name === "NotAllowedError") {
+      playbackAuthorized = false;
+      autoplayBlocked = true;
+      ready();
+      status("Tap Prepare on this screen to allow playback with sound.");
+    } else {
+      ready();
+      status("Playback failed: " + err.message);
+    }
   }
 }
 $("file").onchange = () => {
   prepared = false;
+  playbackAuthorized = false;
+  autoplayBlocked = false;
   media = null;
   ready();
   v.pause();
@@ -187,6 +226,7 @@ v.onloadedmetadata = () => {
 };
 v.onerror = () => {
   prepared = false;
+  playbackAuthorized = false;
   media = null;
   ready();
   status(
@@ -203,6 +243,8 @@ $("prepare").onclick = async () => {
     await v.play();
     v.pause();
     prepared = true;
+    playbackAuthorized = true;
+    autoplayBlocked = false;
     ready();
     status("This screen is prepared. Parent can start when everyone is ready.");
   } catch (err) {
@@ -254,7 +296,21 @@ const buffer = () => {
 };
 v.onwaiting = buffer;
 v.onstalled = buffer;
-v.oncanplay = () => clearTimeout(bufferTimer);
+function recoverReadiness() {
+  clearTimeout(bufferTimer);
+  if (
+    !prepared &&
+    playbackAuthorized &&
+    media &&
+    connected &&
+    v.readyState >= 3
+  ) {
+    prepared = true;
+    ready();
+    status("This screen is ready again. Parent can press Play.");
+  }
+}
+v.oncanplay = recoverReadiness;
 v.onplaying = () => clearTimeout(bufferTimer);
 v.onended = () => {
   prepared = false;
@@ -263,6 +319,8 @@ v.onended = () => {
 $("buffer").onclick = () => {
   prepared = false;
   send({ type: "buffer" });
+  // The simulated stall ends without a real decoder canplay event.
+  setTimeout(recoverReadiness, 700);
 };
 setInterval(() => {
   if (ws?.readyState === 1) {

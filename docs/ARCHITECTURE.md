@@ -14,7 +14,7 @@ This introduces a computer requirement for early testing. It is an experimental 
 
 Every device explicitly selects a personal file via `<input type=file>` and creates a temporary object URL. Use size and duration as a cheap mismatch check. This is **not content identity**; different videos can share size/duration. Full-file or sampled cryptographic fingerprints need a separate low-memory measurement on Fire before adoption. No path/filename is sent; size, duration, screen name and sync telemetry reach the companion/room.
 
-Parent commands are authoritative. Joining, disconnecting, a readiness failure, media error/end, or buffering pauses everyone. Resume always requires explicit parent Play. Rejoining retains identity via an opaque token but resets readiness; page reload loses file access. No automatic retries of movie playback without feedback.
+Parent commands are authoritative. Joining, disconnecting, a readiness failure, media error/end, or buffering pauses everyone. Resume always requires explicit parent Play. Readiness recovers after a buffer clears without revoking the previous playback gesture; normal pause preserves preparation, and a superseded play promise cannot revoke it. Rejoining retains identity via an opaque token but resets readiness; page reload loses file access. No automatic retries of movie playback without feedback.
 
 ## ADR 003 — Clock and drift
 

@@ -104,7 +104,7 @@ try {
   );
   console.log("Two-browser local playback passed:", times);
   await b.locator("#prepare").click();
-  assert.equal(await b.locator("video").evaluate(v => v.paused), false);
+  assert.equal(await b.locator("video").evaluate((v) => v.paused), false);
   await b.locator("video").evaluate((v) => {
     v.currentTime = Math.max(0, v.currentTime - 2);
   });
@@ -126,6 +126,67 @@ try {
     await p.waitForFunction(
       () => Math.abs(document.querySelector("video").currentTime - 10) < 0.2,
     );
+  // A pause that supersedes an outstanding play must preserve preparation.
+  await b.locator("video").evaluate((video) => {
+    const play = video.play.bind(video);
+    video.play = async () => {
+      video.dataset.pendingPlay = "yes";
+      await new Promise((r) => setTimeout(r, 500));
+      video.play = play;
+      video.dataset.pendingPlay = "finished";
+      throw new DOMException("Interrupted by a newer pause", "AbortError");
+    };
+  });
+  await a.locator("#play").click();
+  await b.waitForFunction(
+    () => document.querySelector("video").dataset.pendingPlay === "yes",
+  );
+  await a.locator("#pause").click();
+  await b.waitForFunction(
+    () => document.querySelector("video").dataset.pendingPlay === "finished",
+  );
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(
+    (await a.locator("#players").innerText())
+      .split("\n")
+      .filter(Boolean)
+      .every((line) => line.includes(" · prepared")),
+  );
+  await a.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  await a.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  console.log(
+    "Interrupted play and ordinary pause/resume preserve preparation",
+  );
+  // Genuine autoplay permission denial still needs a local gesture.
+  await b.locator("video").evaluate((video) => {
+    const play = video.play.bind(video);
+    video.play = () => {
+      video.play = play;
+      return Promise.reject(
+        new DOMException("User gesture required", "NotAllowedError"),
+      );
+    };
+  });
+  await a.locator("#play").click();
+  await b.waitForFunction(() =>
+    document.querySelector("#status").textContent.includes("Tap Prepare"),
+  );
+  await a.waitForFunction(() =>
+    document
+      .querySelector("#players")
+      .textContent.includes("needs preparation"),
+  );
+  await b.locator("#prepare").click();
+  await a.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].every((li) =>
+      li.textContent.includes(" · prepared"),
+    ),
+  );
+  console.log("Genuine autoplay denial still requires preparation");
   await b.locator("#volume").fill("0.3");
   await b.locator("#volume").dispatchEvent("input");
   assert.equal(await b.locator("video").evaluate((v) => v.volume), 0.3);
@@ -140,7 +201,18 @@ try {
   await b.locator("#buffer").click();
   for (const p of pages)
     await p.waitForFunction(() => document.querySelector("video").paused);
-  console.log("Pause, seek, per-screen volume/subtitles, buffer-all passed");
+  await a.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].every((li) =>
+      li.textContent.includes(" · prepared"),
+    ),
+  );
+  await a.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  await a.locator("#pause").click();
+  console.log(
+    "Pause, seek, per-screen volume/subtitles, buffer-all and readiness recovery passed",
+  );
   await a.locator("summary").click();
   await a.locator("#rtc").click();
   await a.waitForFunction(() =>

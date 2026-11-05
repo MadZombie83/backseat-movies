@@ -33,7 +33,7 @@ On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the comp
 2. On one player choose **Start parent session**. On others enter the six-digit code and choose **Join session**.
 3. Tap **Prepare this screen** on every player. Then use **Play together** on the parent. Each preparation briefly plays with sound to exercise browser permission; it does not promise that all browsers retain autoplay permission.
 4. Parent controls play, pause, and seek in seconds. Each screen chooses its own volume and optional `.vtt` subtitles.
-5. After buffering or disconnect, playback stays paused. Reprepare the affected screen and have the parent restart. A reload requires selecting the movie again. Rejoin credentials live in that tab's session storage.
+5. After buffering, playback stays paused while readiness recovers automatically; then the parent presses Play. A normal pause preserves preparation. After a disconnect or a genuine browser autoplay denial, reprepare the affected screen and have the parent restart. A reload requires selecting the movie again. Rejoin credentials live in that tab's session storage.
 
 The companion can run on a third computer while one Fire tablet acts as parent. A companion browser need not join. A parent who joins on a laptop counts as one of four players and must select and prepare the movie too. A separate non-playing remote is deferred.
 
