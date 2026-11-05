@@ -1,0 +1,39 @@
+# Architecture and decisions
+
+Status: prototype, 2026-11-04. Mission: One Movie. Every Screen. Together.
+
+## ADR 001 — Browser first, local coordinator
+
+Use plain ES modules and HTML video to test the actual browser platform with minimal moving parts. A small Node companion serves the UI and authoritative session state through `ws`, an established WebSocket library. Media bytes never traverse the coordinator. The protocol does not depend on a browser, OS, player library, or transport framing beyond JSON messages. This is a new Backseat protocol, not Syncplay wire compatibility.
+
+WebSocket is the first sync transport: one reachable companion avoids a full mesh and gives every client the same clock authority. WebRTC is investigated through a real data-channel probe using WebSocket signaling and no public ICE servers. Direct connectivity is optional. Failure of peer-to-peer connectivity need not break a session if every player can still reach the companion. Isolated clients that cannot reach the companion have no browser-only workaround in this prototype.
+
+This introduces a computer requirement for early testing. It is an experimental hosting decision, not the promised final family setup. A later Android companion could host the same protocol and native discovery. A native client/player is warranted only if measured Silk codec, autoplay, sleep, or sync behavior fails the acceptance criteria.
+
+## ADR 002 — Local files, conservative recovery
+
+Every device explicitly selects a personal file via `<input type=file>` and creates a temporary object URL. Use size and duration as a cheap mismatch check. This is **not content identity**; different videos can share size/duration. Full-file or sampled cryptographic fingerprints need a separate low-memory measurement on Fire before adoption. No path/filename is sent; size, duration, screen name and sync telemetry reach the companion/room.
+
+Parent commands are authoritative. Joining, disconnecting, a readiness failure, media error/end, or buffering pauses everyone. Resume always requires explicit parent Play. Rejoining retains identity via an opaque token but resets readiness; page reload loses file access. No automatic retries of movie playback without feedback.
+
+## ADR 003 — Clock and drift
+
+Use monotonic `performance.now()` on server and clients. Each client pings every second. Estimate offset = server timestamp − (send+receive)/2, retaining the lowest-RTT sample of the most recent 20; this reduces queueing noise but assumes approximately symmetric latency. An initial sample is requested at connect. Server play epoch is 800 ms in the future. A monotonic target position advances from that epoch. Client ignores stale sequence numbers. Scheduled callbacks are canceled on new state/disconnect.
+
+Once per second, compare target with `video.currentTime`: below 80 ms use normal speed, through 650 ms use 0.97/1.03 playback rate, above that seek. Thresholds are initial hypotheses. Report drift in milliseconds, not measured inter-display frame skew. Timer throttling, rendering latency, output pipelines and Bluetooth audio remain unmeasured. No frame lock promised. `requestVideoFrameCallback` availability is reported but not used for corrections yet.
+
+## ADR 004 — Progressive enhancement and deployment
+
+Baseline: file picker, HTML video, WebSocket, manual address + code. Secure origins add a service-worker cached shell. WebRTC probe is optional and catches capability errors. UI does not depend on install support, File System Access API, WebCodecs or SharedArrayBuffer. Offline file persistence, wake lock and QR pairing are deferred until the Fire experiment passes.
+
+All current assets are served locally. No mandatory accounts, analytics, CDN or internet services. Optional TLS terminates in the companion. Baseline private-LAN HTTP is intentionally labeled non-PWA/offline-shell-limited; HTTPS support is not a certificate distribution solution.
+
+## Failure model and known gaps
+
+Server WebSocket heartbeat every 2 s terminates a peer missing the next pong; clients also time out clock replies after 9 s. OS suspension can delay either timer. Unexpected close pauses the room. Client reconnect every 2 s is deliberately simple, without backoff yet. Child seat retention: 60 s; server restart loses state. Full process death cannot broadcast a pause; clients detect socket loss/timeout.
+
+Capacity 4 includes parent. No host transfer, expulsion, separate controller role, QR, codec conversion, background guarantee, multi-room UI, or production authentication. Coarse matching can be fooled. A trusted LAN is assumed. Origin verification is not authentication; nonbrowser clients can omit Origin. Session abuse and global unauthenticated connection floods require stronger controls before broader hosting.
+
+## Next decision gate
+
+Run two real Fire 7 devices, same file and local network, 30 minutes with pause/seek/buffer/rejoin. Aim for reported drift generally under 250 ms and recovery within 5 seconds after parent restart, then measure actual screen skew using a burned-in timecode video. If the web player succeeds, refine pairing and packaging. If only discovery/hosting fails, build a companion. If playback itself fails, evaluate an Android player adapter without changing protocol. Four-device and mixed-platform tests follow the two-Fire gate. USB-C networking is a separate feasibility experiment, not a planned prerequisite.
