@@ -1,0 +1,151 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px system-ui,
+    sans-serif;
+  background: #08152b;
+  color: #e6f0ff;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 920px;
+  margin: auto;
+  padding: 24px;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: clamp(25px, 5vw, 38px);
+  margin: 0;
+}
+header p {
+  margin: 4px 0;
+  color: #89d9ff;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 19px;
+  background: linear-gradient(135deg, #0099ff, #a4ff28);
+  color: #08152b;
+  font-size: 28px;
+}
+.badge {
+  font-size: 10px;
+  border: 1px solid #31658a;
+  padding: 7px;
+  border-radius: 30px;
+  margin-left: auto;
+}
+h2 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+section,
+details {
+  background: #10223d;
+  border: 1px solid #254565;
+  padding: 22px;
+  border-radius: 20px;
+  margin: 18px 0;
+}
+p {
+  line-height: 1.5;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  padding: 12px 18px;
+  margin: 7px 5px 7px 0;
+  background: #a2f437;
+  color: #08152b;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 46px;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+input {
+  max-width: 100%;
+  padding: 10px;
+  border: 1px solid #4c7195;
+  border-radius: 8px;
+  background: #07182d;
+  color: #fff;
+}
+input[type="file"] {
+  width: 100%;
+}
+input[type="range"] {
+  padding: 0;
+}
+label {
+  display: block;
+  margin: 10px 0;
+}
+label input {
+  display: block;
+  margin-top: 6px;
+}
+.settings {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.settings > label {
+  flex: 1;
+  min-width: 170px;
+}
+video {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  background: #020915;
+  border-radius: 12px;
+  margin: 18px 0;
+}
+#status {
+  padding: 14px;
+  border-left: 4px solid #00aaff;
+  background: #132d48;
+}
+#pairing {
+  color: #a2f437;
+  overflow-wrap: anywhere;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: #9dc6e4;
+}
+footer {
+  padding: 20px 0;
+  text-align: center;
+  color: #9bb1cc;
+  font-size: 13px;
+}
+li {
+  padding: 8px;
+}
+summary {
+  cursor: pointer;
+}

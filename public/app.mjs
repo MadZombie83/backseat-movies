@@ -1,0 +1,388 @@
+import {
+  VERSION,
+  clockSample,
+  bestClock,
+  targetTime,
+  correction,
+} from "./sync.mjs";
+const $ = (id) => document.getElementById(id),
+  v = $("video");
+let ws,
+  creds = JSON.parse(sessionStorage.getItem("pair") || "null"),
+  state,
+  id,
+  host,
+  seq = -1,
+  samples = [],
+  offset = 0,
+  connected = false,
+  media = null,
+  prepared = false,
+  objectURL,
+  subURL,
+  playTimer,
+  lastPong = 0,
+  peers = [],
+  rtc;
+const logs = [];
+const log = (t) => {
+  logs.push({ at: new Date().toISOString(), text: t });
+  if (logs.length > 120) logs.shift();
+  $("diagnostics").textContent = logs
+    .slice(-6)
+    .map((x) => x.text)
+    .join("\n");
+};
+const status = (t) => {
+  $("status").textContent = t;
+  log(t);
+};
+const send = (m) => {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
+};
+const ready = () => send({ type: "ready", ready: prepared, media });
+function save() {
+  sessionStorage.setItem("pair", JSON.stringify(creds));
+}
+function connect(create = false) {
+  if (ws) ws.close();
+  connected = false;
+  seq = -1;
+  samples = [];
+  offset = 0;
+  prepared = false;
+  clearTimeout(playTimer);
+  v.pause();
+  const socket = new WebSocket(
+    `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
+  );
+  ws = socket;
+  socket.onopen = () => {
+    lastPong = performance.now();
+    send({
+      type: "hello",
+      create,
+      code: creds?.code || $("code").value,
+      token: create ? undefined : creds?.token,
+      name: $("name").value,
+    });
+    send({ type: "ping", t0: performance.now() });
+  };
+  socket.onmessage = async (e) => {
+    if (ws !== socket) return;
+    const m = JSON.parse(e.data);
+    if (m.type === "welcome") {
+      id = m.id;
+      creds = { code: m.code, token: m.token };
+      save();
+      connected = true;
+      $("code").value = m.code;
+      $("pairing").textContent =
+        `Open ${location.origin} on each screen. Join code: ${m.code}`;
+      status("Paired. Tap Prepare on each screen, then parent presses Play.");
+    }
+    if (m.type === "error") {
+      status(m.message);
+      if (!connected) {
+        creds = null;
+        sessionStorage.removeItem("pair");
+        socket.close();
+      }
+    }
+    if (m.type === "pong") {
+      lastPong = performance.now();
+      samples.push(clockSample(m.t0, m.server, lastPong));
+      samples = samples.slice(-20);
+      offset = bestClock(samples).offset;
+    }
+    if (m.type === "state") {
+      host = m.host;
+      peers = m.players;
+      for (const b of ["play", "pause", "seek"]) $(b).disabled = host !== id;
+      $("players").replaceChildren(
+        ...m.players.map((p) => {
+          const li = document.createElement("li");
+          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          return li;
+        }),
+      );
+      if (m.state.seq > seq) {
+        seq = m.state.seq;
+        state = m.state;
+        clearTimeout(playTimer);
+        if (!state.playing) {
+          v.pause();
+          v.playbackRate = 1;
+          if (media)
+            v.currentTime = Math.min(
+              targetTime(state, performance.now() + offset),
+              v.duration || 0,
+            );
+        } else
+          playTimer = setTimeout(
+            () => applyPlay(),
+            Math.max(0, state.at - (performance.now() + offset)),
+          );
+        status(state.reason);
+      }
+    }
+    if (m.type === "signal") {
+      try {
+        await receiveSignal(m);
+      } catch (err) {
+        $("rtcStatus").textContent = "WebRTC probe failed: " + err.message;
+      }
+    }
+  };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    connected = false;
+    prepared = false;
+    clearTimeout(playTimer);
+    v.pause();
+    status("Connection lost. Everyone pauses. Reconnecting…");
+    if (creds)
+      setTimeout(() => {
+        if (ws === socket) connect();
+      }, 2000);
+  };
+  socket.onerror = () =>
+    status(
+      "Cannot reach companion. Check address, firewall, and hotspot isolation.",
+    );
+}
+async function applyPlay() {
+  if (!media || !prepared) {
+    send({ type: "buffer" });
+    return;
+  }
+  v.currentTime = Math.min(
+    targetTime(state, performance.now() + offset),
+    v.duration,
+  );
+  try {
+    await v.play();
+  } catch {
+    prepared = false;
+    ready();
+    status("Tap Prepare on this screen to allow playback with sound.");
+  }
+}
+$("file").onchange = () => {
+  prepared = false;
+  media = null;
+  ready();
+  v.pause();
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  const f = $("file").files[0];
+  if (!f) return;
+  objectURL = URL.createObjectURL(f);
+  v.src = objectURL;
+  $("media").textContent = f.name + " · " + f.size + " bytes";
+};
+v.onloadedmetadata = () => {
+  const f = $("file").files[0];
+  media = { size: f.size, duration: v.duration };
+  $("media").textContent += ` · ${v.duration.toFixed(1)} seconds`;
+};
+v.onerror = () => {
+  prepared = false;
+  media = null;
+  ready();
+  status(
+    "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
+  );
+};
+$("prepare").onclick = async () => {
+  if (state?.playing && prepared)
+    return status(
+      "This screen is already playing. Use the parent controls to pause.",
+    );
+  if (!media) return status("Select a playable movie first.");
+  try {
+    await v.play();
+    v.pause();
+    prepared = true;
+    ready();
+    status("This screen is prepared. Parent can start when everyone is ready.");
+  } catch (err) {
+    status("Playback was blocked: " + err.message);
+  }
+};
+$("create").onclick = () => {
+  creds = null;
+  connect(true);
+};
+$("join").onclick = () => {
+  creds = { code: $("code").value };
+  connect();
+};
+for (const action of ["play", "pause", "seek"])
+  $(action).onclick = () =>
+    send({
+      type: "command",
+      action,
+      position: action === "seek" ? Number($("position").value) : v.currentTime,
+    });
+$("volume").oninput = () => {
+  v.volume = Number($("volume").value);
+};
+$("subs").onchange = () => {
+  v.querySelectorAll("track").forEach((t) => t.remove());
+  if (subURL) URL.revokeObjectURL(subURL);
+  const f = $("subs").files[0];
+  if (!f) return;
+  subURL = URL.createObjectURL(f);
+  const t = document.createElement("track");
+  t.kind = "subtitles";
+  t.label = "My subtitles";
+  t.srclang = "en";
+  t.src = subURL;
+  t.default = true;
+  v.append(t);
+  t.track.mode = "showing";
+};
+let bufferTimer;
+const buffer = () => {
+  clearTimeout(bufferTimer);
+  bufferTimer = setTimeout(() => {
+    if (state?.playing && prepared && v.readyState < 3) {
+      prepared = false;
+      send({ type: "buffer" });
+    }
+  }, 500);
+};
+v.onwaiting = buffer;
+v.onstalled = buffer;
+v.oncanplay = () => clearTimeout(bufferTimer);
+v.onplaying = () => clearTimeout(bufferTimer);
+v.onended = () => {
+  prepared = false;
+  ready();
+};
+$("buffer").onclick = () => {
+  prepared = false;
+  send({ type: "buffer" });
+};
+setInterval(() => {
+  if (ws?.readyState === 1) {
+    if (performance.now() - lastPong > 9000) {
+      ws.close();
+      return;
+    }
+    send({ type: "ping", t0: performance.now() });
+  }
+  if (!connected || !state) return;
+  const drift = targetTime(state, performance.now() + offset) - v.currentTime;
+  const c = correction(drift);
+  if (
+    state.playing &&
+    prepared &&
+    performance.now() + offset >= state.at &&
+    !v.paused
+  ) {
+    if (c.seek)
+      v.currentTime = Math.min(
+        v.duration,
+        targetTime(state, performance.now() + offset),
+      );
+    else v.playbackRate = c.rate;
+  }
+  $("sync").textContent =
+    `${state.playing ? "Playing" : "Paused"} · drift ${Math.round(drift * 1000)} ms · clock RTT ${Math.round(bestClock(samples)?.rtt || 0)} ms`;
+  send({ type: "telemetry", drift });
+}, 1000);
+function peer(to) {
+  rtc?.close();
+  rtc = new RTCPeerConnection({ iceServers: [] });
+  rtc.onconnectionstatechange = () => {
+    $("rtcStatus").textContent = "WebRTC: " + rtc.connectionState;
+  };
+  rtc.ondatachannel = (e) => {
+    e.channel.onmessage = () => {
+      e.channel.send("pong");
+      $("rtcStatus").textContent = "WebRTC data received; direct path works";
+    };
+  };
+  return rtc;
+}
+async function description() {
+  await new Promise((resolve) => {
+    if (rtc.iceGatheringState === "complete") return resolve();
+    const timer = setTimeout(resolve, 4000);
+    rtc.addEventListener("icegatheringstatechange", () => {
+      if (rtc.iceGatheringState === "complete") {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+  return rtc.localDescription.toJSON();
+}
+$("rtc").onclick = async () => {
+  try {
+    const to = peers.find((p) => p.id !== id && p.online)?.id;
+    if (!to) throw Error("Join another screen first");
+    const pc = peer(to),
+      dc = pc.createDataChannel("probe");
+    dc.onopen = () => dc.send("ping");
+    dc.onmessage = () => {
+      $("rtcStatus").textContent = "WebRTC round trip passed";
+    };
+    await pc.setLocalDescription(await pc.createOffer());
+    send({ type: "signal", to, data: await description() });
+  } catch (err) {
+    $("rtcStatus").textContent = err.message;
+  }
+};
+async function receiveSignal(m) {
+  if (m.data.type === "offer") {
+    const pc = peer(m.from);
+    await pc.setRemoteDescription(m.data);
+    await pc.setLocalDescription(await pc.createAnswer());
+    send({ type: "signal", to: m.from, data: await description() });
+  } else if (m.data.type === "answer" && rtc)
+    await rtc.setRemoteDescription(m.data);
+}
+const capabilities = {
+  secureContext: isSecureContext,
+  serviceWorker: "serviceWorker" in navigator,
+  webRTC: "RTCPeerConnection" in window,
+  frameCallback: "requestVideoFrameCallback" in HTMLVideoElement.prototype,
+  h264: v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"'),
+  userAgent: navigator.userAgent,
+};
+$("capabilities").textContent = JSON.stringify(capabilities, null, 2);
+if ("serviceWorker" in navigator && isSecureContext)
+  navigator.serviceWorker
+    .register("/sw.js")
+    .then(() =>
+      log(
+        "Offline shell worker registered; reload once before testing offline",
+      ),
+    )
+    .catch((e) => log("Offline shell failed: " + e.message));
+else
+  log(
+    "Offline shell unavailable on this origin. LAN HTTP needs trusted HTTPS for PWA caching.",
+  );
+$("download").onclick = () => {
+  const u = URL.createObjectURL(
+    new Blob(
+      [
+        JSON.stringify(
+          { capabilities, logs, clock: bestClock(samples) },
+          null,
+          2,
+        ),
+      ],
+      { type: "application/json" },
+    ),
+  );
+  const a = document.createElement("a");
+  a.href = u;
+  a.download = "backseat-diagnostics.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1000);
+};
+if (creds) connect();

@@ -1,1 +1,99 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#08152b"><link rel="manifest" href="/manifest.webmanifest"><link rel="stylesheet" href="/style.css"><title>Backseat Movies</title></head><body><main><header><div class="mark">▶</div><div><h1>Backseat Movies</h1><p>One Movie. Every Screen. Together.</p></div><span class="badge">LOCAL PROTOTYPE</span></header><p id="status" role="status">Choose a movie on every screen. Keep this page open.</p><section><h2>1 · Bring your movie</h2><p>Your movie stays on this device. Use the same file on every screen.</p><label>Movie file <input id="file" type="file" accept="video/*,.mkv"></label><video id="video" playsinline preload="auto"></video><button id="prepare">Prepare this screen</button><p id="media">No movie selected</p><div class="settings"><label>My volume <input id="volume" type="range" min="0" max="1" step="0.05" value="1"></label><label>My subtitles (WebVTT) <input id="subs" type="file" accept=".vtt"></label></div></section><section><h2>2 · Gather your screens</h2><label>Screen name <input id="name" maxlength="30" value="Family screen"></label><div class="settings"><button id="create">Start parent session</button><label>Session code <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits"></label><button id="join">Join session</button></div><p id="pairing">Use this same page address on every device.</p><ul id="players"></ul></section><section><h2>3 · Watch together</h2><p>Parent controls unlock on the screen that starts the session.</p><button id="play" disabled>Play together</button><button id="pause" disabled>Pause everyone</button><label>Jump to seconds <input id="position" type="number" min="0" value="0"></label><button id="seek" disabled>Seek together</button><p id="sync">Waiting for session</p></section><details><summary>Connection checks</summary><pre id="capabilities"></pre><button id="rtc">Test WebRTC with another screen</button><p id="rtcStatus">WebSocket carries sync. WebRTC is an optional connectivity probe.</p><button id="buffer">Simulate buffering</button><button id="download">Save diagnostics</button><pre id="diagnostics"></pre></details><footer>Personal files · No account · No internet needed after setup<br>Keep all screens awake. This prototype needs a running local companion.</footer></main><script type="module" src="/app.mjs"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#08152b" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/style.css" />
+    <title>Backseat Movies</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="mark">▶</div>
+        <div>
+          <h1>Backseat Movies</h1>
+          <p>One Movie. Every Screen. Together.</p>
+        </div>
+        <span class="badge">LOCAL PROTOTYPE</span>
+      </header>
+      <p id="status" role="status">
+        Choose a movie on every screen. Keep this page open.
+      </p>
+      <section>
+        <h2>1 · Bring your movie</h2>
+        <p>
+          Your movie stays on this device. Use the same file on every screen.
+        </p>
+        <label
+          >Movie file
+          <input id="file" type="file" accept="video/*,.mkv" /></label
+        ><video id="video" playsinline preload="auto"></video
+        ><button id="prepare">Prepare this screen</button>
+        <p id="media">No movie selected</p>
+        <div class="settings">
+          <label
+            >My volume
+            <input
+              id="volume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value="1" /></label
+          ><label
+            >My subtitles (WebVTT) <input id="subs" type="file" accept=".vtt"
+          /></label>
+        </div>
+      </section>
+      <section>
+        <h2>2 · Gather your screens</h2>
+        <label
+          >Screen name <input id="name" maxlength="30" value="Family screen"
+        /></label>
+        <div class="settings">
+          <button id="create">Start parent session</button
+          ><label
+            >Session code
+            <input
+              id="code"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="6 digits" /></label
+          ><button id="join">Join session</button>
+        </div>
+        <p id="pairing">Use this same page address on every device.</p>
+        <ul id="players"></ul>
+      </section>
+      <section>
+        <h2>3 · Watch together</h2>
+        <p>Parent controls unlock on the screen that starts the session.</p>
+        <button id="play" disabled>Play together</button
+        ><button id="pause" disabled>Pause everyone</button
+        ><label
+          >Jump to seconds
+          <input id="position" type="number" min="0" value="0" /></label
+        ><button id="seek" disabled>Seek together</button>
+        <p id="sync">Waiting for session</p>
+      </section>
+      <details>
+        <summary>Connection checks</summary>
+        <pre id="capabilities"></pre>
+        <button id="rtc">Test WebRTC with another screen</button>
+        <p id="rtcStatus">
+          WebSocket carries sync. WebRTC is an optional connectivity probe.
+        </p>
+        <button id="buffer">Simulate buffering</button
+        ><button id="download">Save diagnostics</button>
+        <pre id="diagnostics"></pre>
+      </details>
+      <footer>
+        Personal files · No account · No internet needed after setup<br />Keep
+        all screens awake. This prototype needs a running local companion.
+      </footer>
+    </main>
+    <script type="module" src="/app.mjs"></script>
+  </body>
+</html>
