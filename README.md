@@ -1,0 +1,66 @@
+# Backseat Movies
+
+**One Movie. Every Screen. Together.**
+
+Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
+
+## Run
+
+Install Node.js 22 or newer and npm on the companion computer (Windows, Linux, or macOS):
+
+```sh
+npm install
+npm test
+npm start
+```
+
+Open http://localhost:8787. For tablets, listen on the local network:
+
+```sh
+# Linux/macOS
+HOST=0.0.0.0 npm start
+```
+
+```powershell
+# Windows PowerShell
+$env:HOST="0.0.0.0"
+npm start
+```
+
+On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the companion through the computer's firewall on your private local network. Keep the computer running and connected to the same Wi-Fi/hotspot. Don't use localhost on a tablet: that points at the tablet itself. No public port forwarding is needed. Setup/dependency installation needs internet once; runtime has no external requests.
+
+1. Copy the **same movie file** to every player, then select it on each screen. Start with MP4/H.264/AAC; filename extensions alone do not prove codec support.
+2. On one player choose **Start parent session**. On others enter the six-digit code and choose **Join session**.
+3. Tap **Prepare this screen** on every player. Then use **Play together** on the parent. Each preparation briefly plays with sound to exercise browser permission; it does not promise that all browsers retain autoplay permission.
+4. Parent controls play, pause, and seek in seconds. Each screen chooses its own volume and optional `.vtt` subtitles.
+5. After buffering or disconnect, playback stays paused. Reprepare the affected screen and have the parent restart. A reload requires selecting the movie again. Rejoin credentials live in that tab's session storage.
+
+The companion can run on a third computer while one Fire tablet acts as parent. A companion browser need not join. A parent who joins on a laptop counts as one of four players and must select and prepare the movie too. A separate non-playing remote is deferred.
+
+## What this prototype does
+
+Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, ±3% rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
+
+**This is not yet verified on either 2022 Fire 7 tablet.** See [verification](docs/VERIFICATION.md), [Fire 7 test guide](docs/FIRE7-TEST.md), [architecture](docs/ARCHITECTURE.md), and [browser investigation](docs/BROWSER-INVESTIGATION.md). The icon is an original temporary SVG, not the previously approved logo asset.
+
+## Offline PWA versus offline session
+
+LAN HTTP works without internet while the companion runs, but `http://192.168…` normally cannot register a service worker. A cached interface does not replace a session coordinator. For actual offline-shell testing on tablets, use trusted HTTPS on the companion and reopen/reload once before removing connectivity. The server accepts `TLS_CERT` and `TLS_KEY` PEM file paths and serves HTTPS/WSS on the same port; the certificate must be valid for the hostname/IP and trusted by each device. Certificate provisioning is not automated. Do not bypass certificate warnings. A public HTTPS shell trying to reach an insecure local WebSocket is not this design.
+
+## Tests
+
+`npm test` runs pure sync math and real local WebSocket integration tests using Node's test runner. Browser checks additionally need Playwright, Chrome/Chromium, and FFmpeg:
+
+```sh
+npm install --no-save playwright
+npx playwright install chromium
+node tests/browser.mjs
+```
+
+`CHROME_PATH` can point to an installed Chrome instead. `PLAYWRIGHT_MODULE` is an optional absolute module path for preinstalled test environments. `SCREENSHOT_PATH` optionally saves the final browser screenshot. Browser tests generate and remove a synthetic movie in a temporary folder. They use two independent browser contexts on one computer; this cannot establish real two-device performance or network isolation behavior.
+
+## Boundaries
+
+Use on a trusted private LAN only. Session codes are convenience pairing, not strong authentication; anyone who knows a code can join. HTTP does not encrypt tokens. Parent privileges use a random resume token. There is an Origin check, message size/rate limit and no media upload endpoint. No persistence: restarting the companion clears all sessions. Sessions expire after two hours of inactivity. A disconnected child retains its seat for a minute; parent identity is retained until expiry, and there is no automatic parent transfer. Need a fresh parent? Start a new session.
+
+No native app, auto-discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, Plex, protected streaming, or DRM bypass is implemented. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).
