@@ -1,0 +1,286 @@
+import http from "node:http";
+import https from "node:https";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { randomBytes, randomInt } from "node:crypto";
+import { WebSocketServer, WebSocket } from "ws";
+import { VERSION, validPosition, targetTime } from "../public/sync.mjs";
+const assets = new Map(
+  [
+    "index.html",
+    "app.mjs",
+    "sync.mjs",
+    "style.css",
+    "sw.js",
+    "manifest.webmanifest",
+    "icon.svg",
+  ].map((f) => [
+    "/" + f,
+    readFileSync(fileURLToPath(new URL("../public/" + f, import.meta.url))),
+  ]),
+);
+const mime = {
+  html: "text/html",
+  mjs: "text/javascript",
+  js: "text/javascript",
+  css: "text/css",
+  webmanifest: "application/manifest+json",
+  svg: "image/svg+xml",
+};
+export function createApp({ now = () => performance.now() } = {}) {
+  const rooms = new Map();
+  const handler = (req, res) => {
+    const path = new URL(req.url, "http://local").pathname;
+    const key = path === "/" ? "/index.html" : path;
+    if (!assets.has(key)) {
+      res.writeHead(404);
+      return res.end("Not found");
+    }
+    res.writeHead(200, {
+      "Content-Type": mime[key.split(".").pop()] || "text/plain",
+      "Cache-Control": "no-cache",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    });
+    res.end(assets.get(key));
+  };
+  const server =
+    process.env.TLS_CERT && process.env.TLS_KEY
+      ? https.createServer(
+          {
+            cert: readFileSync(process.env.TLS_CERT),
+            key: readFileSync(process.env.TLS_KEY),
+          },
+          handler,
+        )
+      : http.createServer(handler);
+  const wss = new WebSocketServer({ server, maxPayload: 16384 });
+  const send = (ws, msg) => {
+    if (ws?.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify({ v: VERSION, ...msg }));
+  };
+  const snapshot = (r) => ({
+    type: "state",
+    state: r.state,
+    players: [...r.members.values()].map((m) => ({
+      id: m.id,
+      name: m.name,
+      online: !!m.ws,
+      ready: m.ready,
+      media: m.media,
+      drift: m.drift,
+    })),
+    host: r.host,
+    code: r.code,
+  });
+  const broadcast = (r) => {
+    for (const m of r.members.values()) send(m.ws, snapshot(r));
+  };
+  const pause = (r, reason) => {
+    r.state = {
+      seq: r.state.seq + 1,
+      position: targetTime(r.state, now()),
+      at: now(),
+      playing: false,
+      reason,
+    };
+  };
+  wss.on("connection", (ws, req) => {
+    if (
+      req.headers.origin &&
+      req.headers.origin !==
+        `${process.env.TLS_CERT ? "https" : "http"}://${req.headers.host}`
+    ) {
+      ws.close(1008, "Origin denied");
+      return;
+    }
+    ws.alive = true;
+    ws.on("pong", () => {
+      ws.alive = true;
+    });
+    let room,
+      member,
+      windowAt = now(),
+      count = 0;
+    const fail = (message) => send(ws, { type: "error", message });
+    ws.on("message", (raw) => {
+      try {
+        if (now() - windowAt > 1000) {
+          count = 0;
+          windowAt = now();
+        }
+        if (++count > 30) return ws.close(1008, "Too many messages");
+        const m = JSON.parse(raw);
+        if (m.v !== VERSION) return fail("Unsupported protocol version");
+        if (m.type === "ping")
+          return send(ws, { type: "pong", t0: m.t0, server: now() });
+        if (!member) {
+          if (m.type !== "hello") return fail("Pair first");
+          if (m.create) {
+            if (rooms.size >= 100) return fail("Session limit reached");
+            let code;
+            do {
+              code = String(randomInt(100000, 1000000));
+            } while (rooms.has(code));
+            room = {
+              code,
+              members: new Map(),
+              host: null,
+              state: {
+                seq: 0,
+                position: 0,
+                at: now(),
+                playing: false,
+                reason: "Choose a movie and prepare every screen",
+              },
+              touched: now(),
+            };
+            rooms.set(code, room);
+          } else room = rooms.get(String(m.code));
+          if (!room) return fail("Session not found. Check address and code.");
+          member = m.token
+            ? [...room.members.values()].find((p) => p.token === m.token)
+            : null;
+          if (!member) {
+            if (room.members.size >= 4)
+              return fail("This session already has four players");
+            member = {
+              id: randomBytes(8).toString("hex"),
+              token: randomBytes(24).toString("hex"),
+              name: String(m.name || "Screen").slice(0, 30),
+              ready: false,
+              media: null,
+            };
+            room.members.set(member.id, member);
+            if (!room.host) room.host = member.id;
+          }
+          if (member.ws) member.ws.close(1000, "Replaced by rejoin");
+          member.ws = ws;
+          member.ready = false;
+          room.touched = now();
+          pause(room, "A screen joined; prepare it, then parent presses Play");
+          send(ws, {
+            type: "welcome",
+            id: member.id,
+            token: member.token,
+            code: room.code,
+          });
+          broadcast(room);
+          return;
+        }
+        room.touched = now();
+        if (m.type === "ready") {
+          member.ready = m.ready === true;
+          member.media =
+            m.media &&
+            typeof m.media.size === "number" &&
+            Number.isFinite(m.media.duration)
+              ? { size: m.media.size, duration: m.media.duration }
+              : null;
+          if (!member.media) member.ready = false;
+          if (!member.ready) pause(room, "A screen is not ready");
+          broadcast(room);
+        } else if (m.type === "buffer") {
+          member.ready = false;
+          pause(room, "A screen is buffering; prepare it and press Play");
+          broadcast(room);
+        } else if (m.type === "telemetry") {
+          member.drift = Number.isFinite(m.drift)
+            ? Math.round(m.drift * 1000)
+            : null;
+        } else if (m.type === "signal") {
+          const peer = room.members.get(m.to);
+          if (peer && JSON.stringify(m.data).length < 10000)
+            send(peer.ws, { type: "signal", from: member.id, data: m.data });
+        } else if (m.type === "command") {
+          if (member.id !== room.host)
+            return fail("Only the parent screen controls playback");
+          if (
+            !["play", "pause", "seek"].includes(m.action) ||
+            !validPosition(m.position)
+          )
+            return fail("Invalid playback command");
+          const players = [...room.members.values()],
+            base = players[0].media;
+          if (
+            m.action === "play" &&
+            (!base ||
+              players.some(
+                (p) =>
+                  !p.ws ||
+                  !p.ready ||
+                  !p.media ||
+                  p.media.size !== base.size ||
+                  Math.abs(p.media.duration - base.duration) > 0.5,
+              ))
+          )
+            return fail(
+              "Every screen must be connected, prepared, and have matching movie size and duration",
+            );
+          room.state = {
+            seq: room.state.seq + 1,
+            position: m.position,
+            at: now() + (m.action === "play" ? 800 : 0),
+            playing:
+              m.action === "play" ||
+              (m.action === "seek" && room.state.playing),
+            reason: m.action,
+          };
+          broadcast(room);
+        }
+      } catch {
+        fail("Invalid message");
+      }
+    });
+    ws.on("close", () => {
+      if (member && member.ws === ws) {
+        member.ws = null;
+        member.ready = false;
+        member.left = now();
+        pause(room, "A screen disconnected");
+        broadcast(room);
+      }
+    });
+    ws.on("error", () => {});
+  });
+  const timer = setInterval(() => {
+    for (const client of wss.clients) {
+      if (client.alive === false) {
+        client.terminate();
+        continue;
+      }
+      client.alive = false;
+      client.ping();
+    }
+    for (const [code, r] of rooms) {
+      if (now() - r.touched > 7200000) {
+        for (const m of r.members.values()) m.ws?.close();
+        rooms.delete(code);
+        continue;
+      }
+      for (const [id, m] of r.members)
+        if (!m.ws && id !== r.host && now() - m.left > 60000)
+          r.members.delete(id);
+      broadcast(r);
+    }
+  }, 2000);
+  timer.unref();
+  server.on("close", () => {
+    clearInterval(timer);
+    wss.close();
+  });
+  return { server, wss, rooms };
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { server } = createApp();
+  server.listen(
+    Number(process.env.PORT || 8787),
+    process.env.HOST || "127.0.0.1",
+    () =>
+      console.log(
+        "Backseat Movies: port " +
+          (process.env.PORT || 8787) +
+          " (set HOST=0.0.0.0 for tablets)",
+      ),
+  );
+}
