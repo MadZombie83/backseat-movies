@@ -1,0 +1,192 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createApp } from "../src/server.mjs";
+const { chromium } = await import(
+  process.env.PLAYWRIGHT_MODULE || "playwright"
+);
+const dir = mkdtempSync(join(tmpdir(), "backseat-test-"));
+execFileSync("ffmpeg", [
+  "-loglevel",
+  "error",
+  "-y",
+  "-f",
+  "lavfi",
+  "-i",
+  "testsrc=size=640x360:rate=24",
+  "-f",
+  "lavfi",
+  "-i",
+  "sine=frequency=440",
+  "-t",
+  "30",
+  "-c:v",
+  "libx264",
+  "-pix_fmt",
+  "yuv420p",
+  "-c:a",
+  "aac",
+  join(dir, "movie.mp4"),
+]);
+writeFileSync(
+  join(dir, "subtitles.vtt"),
+  "WEBVTT\n\n00:00.000 --> 00:20.000\nTogether on every screen\n",
+);
+const app = createApp();
+await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  headless: true,
+});
+const errors = [];
+const contexts = [];
+const pages = [];
+try {
+  for (let i = 0; i < 2; i++) {
+    const ctx = await browser.newContext({
+      viewport: { width: 1024, height: 600 },
+    });
+    contexts.push(ctx);
+    const page = await ctx.newPage();
+    pages.push(page);
+    page.setDefaultTimeout(12000);
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`http://127.0.0.1:${app.server.address().port}`);
+    await page.locator("#file").setInputFiles(join(dir, "movie.mp4"));
+    await page.waitForFunction(
+      () => document.querySelector("video").duration > 0,
+    );
+  }
+  console.log("Files loaded");
+  const [a, b] = pages;
+  await a.locator("#create").click();
+  await a.waitForFunction(
+    () => document.querySelector("#code").value.length === 6,
+  );
+  await b.locator("#code").fill(await a.locator("#code").inputValue());
+  await b.locator("#join").click();
+  await b.waitForFunction(
+    () => document.querySelector("#players").children.length === 2,
+  );
+  console.log("Paired");
+  for (const p of pages) await p.locator("#prepare").click();
+  console.log("Prepared");
+  await a.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].every((x) =>
+      x.textContent.includes("prepared"),
+    ),
+  );
+  await a.locator("#play").click();
+  console.log("Play requested");
+  for (const p of pages)
+    await p.waitForFunction(
+      () =>
+        !document.querySelector("video").paused &&
+        document.querySelector("video").currentTime > 1,
+    );
+  await new Promise((r) => setTimeout(r, 2000));
+  const times = await Promise.all(
+    pages.map((p) =>
+      p
+        .locator("video")
+        .evaluate((v) => ({ time: v.currentTime, paused: v.paused })),
+    ),
+  );
+  assert.ok(
+    times.every((x) => !x.paused),
+    JSON.stringify(times),
+  );
+  assert.ok(
+    Math.abs(times[0].time - times[1].time) < 0.5,
+    JSON.stringify(times),
+  );
+  console.log("Two-browser local playback passed:", times);
+  await b.locator("#prepare").click();
+  assert.equal(await b.locator("video").evaluate(v => v.paused), false);
+  await b.locator("video").evaluate((v) => {
+    v.currentTime = Math.max(0, v.currentTime - 2);
+  });
+  await new Promise((r) => setTimeout(r, 1800));
+  const recovered = await Promise.all(
+    pages.map((p) => p.locator("video").evaluate((v) => v.currentTime)),
+  );
+  assert.ok(
+    Math.abs(recovered[0] - recovered[1]) < 0.65,
+    JSON.stringify(recovered),
+  );
+  console.log("Induced drift corrected:", recovered);
+  await a.locator("#pause").click();
+  for (const p of pages)
+    await p.waitForFunction(() => document.querySelector("video").paused);
+  await a.locator("#position").fill("10");
+  await a.locator("#seek").click();
+  for (const p of pages)
+    await p.waitForFunction(
+      () => Math.abs(document.querySelector("video").currentTime - 10) < 0.2,
+    );
+  await b.locator("#volume").fill("0.3");
+  await b.locator("#volume").dispatchEvent("input");
+  assert.equal(await b.locator("video").evaluate((v) => v.volume), 0.3);
+  assert.equal(await a.locator("video").evaluate((v) => v.volume), 1);
+  await b.locator("#subs").setInputFiles(join(dir, "subtitles.vtt"));
+  await b.waitForFunction(
+    () => document.querySelector("video").textTracks[0]?.cues?.length === 1,
+  );
+  await a.locator("#play").click();
+  await b.waitForFunction(() => !document.querySelector("video").paused);
+  await b.locator("summary").click();
+  await b.locator("#buffer").click();
+  for (const p of pages)
+    await p.waitForFunction(() => document.querySelector("video").paused);
+  console.log("Pause, seek, per-screen volume/subtitles, buffer-all passed");
+  await a.locator("summary").click();
+  await a.locator("#rtc").click();
+  await a.waitForFunction(() =>
+    document
+      .querySelector("#rtcStatus")
+      .textContent.includes("round trip passed"),
+  );
+  console.log("WebRTC signaling + direct data channel round trip passed");
+  await contexts[1].setOffline(true);
+  await a.waitForFunction(
+    () =>
+      document.querySelector("#players").textContent.includes("disconnected"),
+    {},
+    { timeout: 15000 },
+  );
+  await contexts[1].setOffline(false);
+  await b.waitForFunction(
+    () => document.querySelector("#status").textContent.includes("joined"),
+    {},
+    { timeout: 15000 },
+  );
+  assert.equal(await b.locator("#players li").count(), 2);
+  console.log("Disconnect pause and rejoin passed");
+  await a.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await a.reload();
+  await a.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await contexts[0].setOffline(true);
+  await a.reload();
+  assert.equal(await a.locator("h1").textContent(), "Backseat Movies");
+  console.log("Offline shell reload passed (localhost secure context)");
+  await contexts[0].setOffline(false);
+  if (process.env.SCREENSHOT_PATH)
+    await a.screenshot({ path: process.env.SCREENSHOT_PATH, fullPage: true });
+  assert.deepEqual(errors, []);
+  console.log("Browser errors:", errors);
+} catch (e) {
+  console.log(
+    "Failure UI:",
+    await Promise.all(pages.map((p) => p.locator("body").innerText())),
+  );
+  throw e;
+} finally {
+  await browser.close();
+  for (const ws of app.wss.clients) ws.terminate();
+  await new Promise((r) => app.server.close(r));
+  rmSync(dir, { recursive: true, force: true });
+}
