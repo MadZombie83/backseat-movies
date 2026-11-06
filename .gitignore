@@ -3,3 +3,10 @@ node_modules/
 *.mp4
 *.webm
 .env
+
+# Android standalone client build output
+android-client/.gradle/
+android-client/.idea/
+android-client/local.properties
+android-client/build/
+android-client/app/build/
