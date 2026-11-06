@@ -14,7 +14,7 @@ This is an initial **sideloadable Android/Fire OS player shell** for the existin
 
 ## Build / test
 
-Open the `android-client` folder in Android Studio and let it sync the Gradle project (Android SDK 35, JDK 17, Gradle 8.14.6, Android Gradle Plugin 8.11.1). The Gradle wrapper JAR isn't checked in; a locally installed Gradle can generate it with `gradle wrapper --gradle-version 8.14`, or use Android Studio's local Gradle. Build the **debug** variant (Build > Build APK(s)). Alternatively, the separate GitHub Actions workflow uploads a debug APK for this branch after a successful CI build.
+Open the `android-client` folder in Android Studio and let it sync the Gradle project (Android SDK 35, JDK 17, Gradle 8.14.6, Android Gradle Plugin 8.11.1). The Gradle wrapper JAR isn't checked in; a locally installed Gradle can generate it with `gradle wrapper --gradle-version 8.14.6`, or use Android Studio's local Gradle. Build the **debug** variant (Build > Build APK(s)). Alternatively, the separate GitHub Actions workflow uploads a debug APK for this branch after a successful CI build.
 
 1. Start the existing companion on a computer: `HOST=0.0.0.0 npm start` on Linux, or `$env:HOST="0.0.0.0"; npm start` in PowerShell.
 2. Install the debug APK onto one or two Fire tablets. Enable sideloading only as needed, and use a trusted build from your own repository.
