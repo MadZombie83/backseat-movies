@@ -1,0 +1,36 @@
+name: Verify single-source streaming prototype
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'tests/**'
+      - '.github/workflows/shared-stream.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  streaming-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Prepare browser playback test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Play one streamed movie on two clients
+        run: node tests/stream-browser.mjs
+      - name: Preserve existing local-file browser checks
+        run: node tests/browser.mjs
