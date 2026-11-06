@@ -22,7 +22,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.14'
+          gradle-version: '8.14.6'
       - name: Install Android SDK 35
         shell: bash
         run: |
