@@ -29,7 +29,9 @@ let ws,
   playTimer,
   lastPong = 0,
   peers = [],
-  rtc;
+  rtc,
+  sharedMovie = null,
+  sharedMode = false;
 let timingDelayMs = 0;
 try {
   timingDelayMs = normalizeDelay(
@@ -97,6 +99,12 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      sharedMovie = m.sharedMovie || null;
+      $("useShared").hidden = !sharedMovie;
+      $("sharedStatus").textContent = sharedMovie
+        ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
+        : "No movie shared by this companion; choose a local file.";
+      if (sharedMovie && !media && !$("file").files.length) useSharedMovie();
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
@@ -227,7 +235,31 @@ async function applyPlay() {
     }
   }
 }
+function useSharedMovie() {
+  if (!sharedMovie || !connected) {
+    status("Connect to a companion sharing a movie first.");
+    return;
+  }
+  prepared = false;
+  playbackAuthorized = false;
+  autoplayBlocked = false;
+  media = null;
+  ready();
+  v.pause();
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = null;
+  $("file").value = "";
+  sharedMode = true;
+  v.src = sharedMovie.url;
+  v.load();
+  $("media").textContent = `Streaming: ${sharedMovie.name} · ${sharedMovie.size} bytes`;
+  $("bufferedAhead").hidden = false;
+  status("Movie connected. Tap Prepare on this screen.");
+}
+$("useShared").onclick = useSharedMovie;
 $("file").onchange = () => {
+  sharedMode = false;
+  $("bufferedAhead").hidden = true;
   prepared = false;
   playbackAuthorized = false;
   autoplayBlocked = false;
@@ -242,8 +274,10 @@ $("file").onchange = () => {
   $("media").textContent = f.name + " · " + f.size + " bytes";
 };
 v.onloadedmetadata = () => {
-  const f = $("file").files[0];
-  media = { size: f.size, duration: v.duration };
+  const file = $("file").files[0];
+  const size = sharedMode ? sharedMovie?.size : file?.size;
+  if (!Number.isSafeInteger(size) || !Number.isFinite(v.duration)) return;
+  media = { size, duration: v.duration };
   $("media").textContent += ` · ${v.duration.toFixed(1)} seconds`;
 };
 v.onerror = () => {
@@ -252,7 +286,9 @@ v.onerror = () => {
   media = null;
   ready();
   status(
-    "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
+    sharedMode
+      ? "Shared video could not load. Check the companion movie path, network connection, and MP4/H.264/AAC compatibility."
+      : "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
   );
 };
 $("prepare").onclick = async () => {
@@ -384,6 +420,17 @@ setInterval(() => {
       return;
     }
     send({ type: "ping", t0: performance.now() });
+  }
+  if (sharedMode && media) {
+    let ahead = 0;
+    for (let i = 0; i < v.buffered.length; i++)
+      if (v.buffered.start(i) <= v.currentTime &&
+          v.buffered.end(i) >= v.currentTime) {
+        ahead = v.buffered.end(i) - v.currentTime;
+        break;
+      }
+    $("bufferedAhead").textContent =
+      `Browser video buffer: ${ahead.toFixed(1)} seconds ahead (managed by browser, not a peer cache)`;
   }
   if (connected && state)
     send({
