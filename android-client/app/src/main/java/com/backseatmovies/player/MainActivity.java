@@ -16,6 +16,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -61,8 +62,15 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
+        ImageView brandImage = new ImageView(this);
+        brandImage.setImageResource(R.drawable.splash_logo);
+        brandImage.setAdjustViewBounds(true);
+        brandImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        content.addView(brandImage, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
+
         TextView heading = new TextView(this);
-        heading.setText("Backseat Movies  •  One Movie. Every Screen. Together.");
+        heading.setText("One Movie. Every Screen. Together.");
         heading.setTextSize(17);
         content.addView(heading);
 
