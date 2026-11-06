@@ -40,7 +40,7 @@ The desktop host counts toward the four-player limit **only when the app window 
 - **Standalone desktop host, not standalone tablet hosting**. Android/Fire clients still connect to this or another coordinator; a native tablet-local server is separate future work.
 - This packaging is experimental and **has not yet been verified on a Windows/Linux desktop installation**. The existing HTML player tests do not certify Electron player behavior.
 - The Electron renderer is sandboxed, Node APIs are disabled, and navigation to external origins is blocked. Embedded media is loaded via the unchanged local file picker.
-- The approved transparent blue/green artwork has not been committed to the repository. Packaging currently uses a placeholder OS icon. Supply the logo/icon source assets before public release.
+- The approved transparent blue/green icon is now included in this branch (Windows ICO and Linux PNG), together with a navy startup splash using the approved logo and tagline. The full-resolution original logo/icon source files are preserved in separate branding PR #4. Mac ICNS is available in the prepared asset pack but is not yet committed or built in CI. Visual appearance and unsigned package behavior still need device testing.
 - No auto-update, installer signing, Plex access, file transfer, codec transcoding, or DRM support is implemented.
 
 ## Packaging method
