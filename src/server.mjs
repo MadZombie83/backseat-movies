@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { VERSION, validPosition, targetTime } from "../public/sync.mjs";
+import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
 const assets = new Map(
   [
     "index.html",
@@ -30,10 +31,33 @@ const mime = {
   webmanifest: "application/manifest+json",
   svg: "image/svg+xml",
 };
-export function createApp({ now = () => performance.now() } = {}) {
+export function createApp({
+  now = () => performance.now(),
+  sharedMoviePath = process.env.BACKSEAT_SHARED_MOVIE,
+} = {}) {
   const rooms = new Map();
+  const sharedMovie = openSharedMovie(sharedMoviePath);
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
+    if (path.startsWith("/stream/")) {
+      const parts = path.split("/");
+      const room = parts.length === 4 ? rooms.get(parts[2]) : null;
+      const authorized =
+        room &&
+        room.members.values().some((member) =>
+          member.ws && member.streamToken === parts[3]
+        );
+      if (!sharedMovie || !authorized) {
+        res.writeHead(404, {
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        });
+        res.end("Not found");
+        return;
+      }
+      serveSharedMovie(req, res, sharedMovie);
+      return;
+    }
     const key = path === "/" ? "/index.html" : path;
     if (!assets.has(key)) {
       res.writeHead(404);
@@ -150,6 +174,8 @@ export function createApp({ now = () => performance.now() } = {}) {
             member = {
               id: randomBytes(8).toString("hex"),
               token: randomBytes(24).toString("hex"),
+              // Separate per-player stream bearer capability, never a room code.
+              streamToken: randomBytes(24).toString("hex"),
               name: String(m.name || "Screen").slice(0, 30),
               ready: false,
               media: null,
@@ -167,6 +193,13 @@ export function createApp({ now = () => performance.now() } = {}) {
             id: member.id,
             token: member.token,
             code: room.code,
+            sharedMovie: sharedMovie
+              ? {
+                  url: `/stream/${room.code}/${member.streamToken}`,
+                  name: sharedMovie.name,
+                  size: sharedMovie.size,
+                }
+              : null,
           });
           broadcast(room);
           return;
