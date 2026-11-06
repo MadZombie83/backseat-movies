@@ -120,9 +120,13 @@ function connect(create = false) {
     if (m.type === "state") {
       host = m.host;
       peers = m.players;
-      for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
+      for (const b of [
+        "play", "pause", "seek", "stop", "rewind", "fastForward",
+        "fsPlay", "fsPause", "fsStop", "fsRewind", "fsForward",
+      ])
         $(b).disabled = host !== id;
-      for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
+      for (const b of ["fsPlay", "fsPause", "fsStop", "fsRewind", "fsForward"])
+        $(b).hidden = host !== id;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
@@ -137,7 +141,11 @@ function connect(create = false) {
         if (!state.playing) {
           v.pause();
           v.playbackRate = 1;
-          if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
+          if (media)
+            v.currentTime =
+              state.reason === "stop"
+                ? 0
+                : Math.min(localTarget(), v.duration || 0);
         } else schedulePlay();
         display.refresh();
         status(
@@ -293,8 +301,27 @@ for (const action of ["play", "pause", "seek"])
             ? targetTime(state, performance.now() + offset)
             : v.currentTime,
     });
+// Skip relative to the shared room timeline, not the parent's local
+// presentation offset. This makes rewind/forward independent of which device
+// happens to be the parent.
+function skipBy(seconds) {
+  if (!state || !media || host !== id) return;
+  const position = Math.max(
+    0,
+    Math.min(604800, media.duration, targetTime(state, performance.now() + offset) + seconds),
+  );
+  send({ type: "command", action: "seek", position });
+}
+$("rewind").onclick = () => skipBy(-10);
+$("fastForward").onclick = () => skipBy(10);
+$("stop").onclick = () => {
+  if (host === id && state) send({ type: "command", action: "stop" });
+};
+$("fsRewind").onclick = () => $("rewind").click();
 $("fsPlay").onclick = () => $("play").click();
 $("fsPause").onclick = () => $("pause").click();
+$("fsStop").onclick = () => $("stop").click();
+$("fsForward").onclick = () => $("fastForward").click();
 function renderTiming() {
   $("timing").value = timingDelayMs;
   $("timingValue").textContent =
