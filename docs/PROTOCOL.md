@@ -10,7 +10,7 @@ Each JSON message has `v: 1` and `type`. One same-origin WebSocket at the servin
 | client → server | `ping {t0}` | Client monotonic timestamp |
 | server → client | `pong {t0,server}` | Estimate clock offset/RTT |
 | client → server | `ready {ready,media:{size,duration}}` | Set preparation and coarse media match |
-| client → server | `command {action,position}` | Parent only: play/pause/seek; finite position 0–604800 |
+| client → server | `command {action,position?}` | Parent only: play/pause/seek with finite position 0–604800; stop ignores position and resets the room to 00:00 |
 | client → server | `buffer {}` | Any player can force a safe group pause |
 | client → server | `telemetry {drift}` | Finite drift in seconds; converted to ms in roster |
 | server → clients | `state {code,host,state,players}` | Authoritative snapshot and roster |
@@ -18,6 +18,8 @@ Each JSON message has `v: 1` and `type`. One same-origin WebSocket at the servin
 | server → client | `error {message}` | Human-readable rejection |
 
 State: `{seq,position,at,playing,reason}`. Revision `seq` increases only for authoritative playback changes, not roster updates. Before a scheduled play epoch, position stays constant. During playback: target = position + max(0,serverNow−at)/1000. A paused snapshot holds its position. Play schedules at now+800; pause snapshots the current target; seek preserves current playing flag. Clients cancel pending callbacks on newer state or disconnect. After a reconnect, reset the local revision filter because the coordinator epoch may have changed.
+
+Parent Stop is a single authoritative state change (`playing:false, position:0, reason:"stop"`), not separate Pause and Seek commands. Clients display exactly 00:00 on Stop, even if their saved timing adjustment is negative. Stop retains preparation and the chosen local files. Rewind/forward UI sends ordinary seek commands calculated from the shared room timeline while preserving the existing playing/paused state.
 
 Play requires all registered players online/prepared, finite media duration, identical byte size and duration within 0.5 seconds. A disconnected child blocks resume for up to the retention window unless it rejoins; the parent may create a new session. All joins pause, including resumed peers. Autoplay rejection must reset readiness and pause the room.
 
