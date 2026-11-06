@@ -26,8 +26,11 @@
         <p>
           Your movie stays on this device. Use the same file on every screen.
         </p>
+        <p id="sharedHelp">To stream from one computer, its companion can offer a configured movie to all connected screens. No extra copies are needed.</p>
+        <button id="useShared" hidden>Use shared movie</button>
+        <p id="sharedStatus" role="status"></p>
         <label
-          >Movie file <input id="file" type="file" accept="video/*,.mkv"
+          >Or choose a local movie file <input id="file" type="file" accept="video/*,.mkv"
         /></label>
         <div id="screen" class="screen">
           <video id="video" playsinline preload="auto"></video>
@@ -56,6 +59,7 @@
           Try keep-awake helper (experimental)
         </button>
         <p id="media">No movie selected</p>
+        <p id="bufferedAhead" hidden aria-live="off"></p>
         <div class="settings">
           <label
             >My volume
