@@ -8,9 +8,11 @@ files:
   - "**/*"
   - "!**/*.map"
 win:
+  icon: assets/icon.ico
   target: portable
   artifactName: "Backseat-Movies-${version}-Windows-${arch}.${ext}"
 linux:
+  icon: assets/icon.png
   target: AppImage
   category: AudioVideo
   artifactName: "Backseat-Movies-${version}-Linux-${arch}.${ext}"
