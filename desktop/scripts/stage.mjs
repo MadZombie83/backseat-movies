@@ -15,6 +15,8 @@ mkdirSync(output, { recursive: true });
 cpSync(join(repo, "src"), join(output, "src"), { recursive: true });
 cpSync(join(repo, "public"), join(output, "public"), { recursive: true });
 cpSync(join(desktop, "main.mjs"), join(output, "main.mjs"));
+cpSync(join(desktop, "assets"), join(output, "assets"), { recursive: true });
+cpSync(join(desktop, "splash.html"), join(output, "splash.html"));
 mkdirSync(join(output, "node_modules"), { recursive: true });
 cpSync(ws, join(output, "node_modules", "ws"), { recursive: true });
 const meta = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
