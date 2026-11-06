@@ -1,4 +1,4 @@
-const CACHE = "backseat-shell-v4";
+const CACHE = "backseat-shell-v5";
 const SHELL = [
   "/",
   "/index.html",
