@@ -2,6 +2,7 @@ package com.backseatmovies.player;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.brand_navy));
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(12);
@@ -72,22 +74,28 @@ public final class MainActivity extends Activity {
         TextView heading = new TextView(this);
         heading.setText("One Movie. Every Screen. Together.");
         heading.setTextSize(17);
+        heading.setTextColor(getColor(R.color.brand_text_primary));
         content.addView(heading);
 
         address = new EditText(this);
         address.setSingleLine(true);
         address.setHint("http://192.168.1.50:8787");
+        address.setTextColor(getColor(R.color.brand_text_primary));
+        address.setHintTextColor(getColor(R.color.brand_text_secondary));
         address.setText(getPreferences(MODE_PRIVATE).getString(URL_KEY, ""));
         content.addView(address, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Button connect = new Button(this);
         connect.setText("Connect to companion");
+        connect.setTextColor(getColor(R.color.brand_navy));
+        connect.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
         content.addView(connect);
         connect.setOnClickListener(v -> connectToServer(address.getText().toString().trim()));
 
         stayAwake = new CheckBox(this);
         stayAwake.setText("Keep screen awake while Backseat Movies is open");
+        stayAwake.setTextColor(getColor(R.color.brand_text_primary));
         stayAwake.setChecked(getPreferences(MODE_PRIVATE).getBoolean(AWAKE_KEY, true));
         stayAwake.setOnCheckedChangeListener((button, checked) -> {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AWAKE_KEY, checked).apply();
@@ -97,9 +105,11 @@ public final class MainActivity extends Activity {
 
         status = new TextView(this);
         status.setText("Start the companion on your laptop, then enter its LAN address.");
+        status.setTextColor(getColor(R.color.brand_text_secondary));
         content.addView(status);
 
         player = new WebView(this);
+        player.setBackgroundColor(getColor(R.color.brand_navy));
         player.getSettings().setJavaScriptEnabled(true);
         player.getSettings().setDomStorageEnabled(true);
         // Playback permission remains controlled by the web player; automatic
