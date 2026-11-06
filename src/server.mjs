@@ -202,8 +202,8 @@ export function createApp({ now = () => performance.now() } = {}) {
           if (member.id !== room.host)
             return fail("Only the parent screen controls playback");
           if (
-            !["play", "pause", "seek"].includes(m.action) ||
-            !validPosition(m.position)
+            !["play", "pause", "seek", "stop"].includes(m.action) ||
+            (m.action !== "stop" && !validPosition(m.position))
           )
             return fail("Invalid playback command");
           const players = [...room.members.values()],
@@ -225,7 +225,9 @@ export function createApp({ now = () => performance.now() } = {}) {
             );
           room.state = {
             seq: room.state.seq + 1,
-            position: m.position,
+            // A stop is atomic: one authoritative pause-and-rewind state,
+            // rather than separate commands that could race across devices.
+            position: m.action === "stop" ? 0 : m.position,
             at: now() + (m.action === "play" ? 800 : 0),
             playing:
               m.action === "play" ||
