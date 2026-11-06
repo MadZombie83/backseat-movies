@@ -1,3 +1,4 @@
+import { join as joinPath } from "node:path";
 import { app, BrowserWindow, clipboard, dialog, Menu } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
@@ -47,6 +48,7 @@ async function openApp() {
     minHeight: 550,
     show: false,
     title: "Backseat Movies",
+    icon: joinPath(app.getAppPath(), "assets", "icon.png"),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -63,7 +65,10 @@ async function openApp() {
       if (new URL(url).origin !== LOOPBACK) event.preventDefault();
     } catch { event.preventDefault(); }
   });
-  window.once("ready-to-show", () => window?.show());
+  // Show the locked branding briefly while the local player finishes opening.
+  await window.loadFile(joinPath(app.getAppPath(), "splash.html"));
+  window.show();
+  await new Promise(resolve => setTimeout(resolve, 450));
   await window.loadURL(LOOPBACK);
   const urls = localAddresses();
   if (urls.length) window.setTitle(`Backseat Movies · Tablets: ${urls[0]}`);
