@@ -44,8 +44,8 @@ export function createApp({
       const room = parts.length === 4 ? rooms.get(parts[2]) : null;
       const authorized =
         room &&
-        room.members.values().some((member) =>
-          member.ws && member.streamToken === parts[3]
+        [...room.members.values()].some(
+          (member) => member.ws && member.streamToken === parts[3],
         );
       if (!sharedMovie || !authorized) {
         res.writeHead(404, {
