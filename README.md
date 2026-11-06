@@ -38,6 +38,38 @@ On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the comp
 
 The companion can run on a third computer while one Fire tablet acts as parent. A companion browser need not join. A parent who joins on a laptop counts as one of four players and must select and prepare the movie too. A separate non-playing remote is deferred.
 
+## Experimental single-source movie streaming (draft)
+
+**This branch adds a first working step toward selecting a movie once.** The companion computer can serve a single, explicitly chosen local movie to all joined screens. A joined browser automatically loads the shared stream, with **no file picker or per-device movie copy**; the original per-device file picker remains available as a fallback.
+
+The movie source is currently set when starting the **Node companion**. For example:
+
+```sh
+# Linux/macOS: serve a local MP4 from the computer running the companion
+BACKSEAT_SHARED_MOVIE="/home/user/Videos/family-movie.mp4" HOST=0.0.0.0 npm start
+```
+
+```powershell
+# Windows PowerShell
+$env:BACKSEAT_SHARED_MOVIE="C:\\Users\\Me\\Videos\\family-movie.mp4"
+$env:HOST="0.0.0.0"
+npm start
+```
+
+Create a room on one screen and join from another using the normal six-digit code. Each screen should display **Streaming: family-movie.mp4**, then tap **Prepare this screen**. Parent presses Play. Parent Pause and Seek continue to control the same authoritative room position. The companion streams **HTTP byte ranges** directly from disk on demand rather than uploading the file to a cloud or loading the complete file into RAM. Only joined, currently connected players receive an individual unguessable media-stream URL.
+
+**Limits:** This is LAN streaming over the existing companion, not yet an Android source server, Wi-Fi Direct, a local-only hotspot or a BitTorrent-style peer cache. Playback buffering is the browser's normal buffer, not the proposed 3–5-minute peer-assisted rolling cache. No transcoding: clients must already support the source codec/container (start with MP4/H.264/AAC). The person running the companion supplies the file path at launch; a native desktop/Android movie picker can be added after Codex reviews this proof. A restarted companion loses the room and its stream authorization. Any session member who can access the URL can read the selected movie; do not expose the companion to public networks or the internet. LAN HTTP does not encrypt streams, so this is not a public deployment feature.
+
+Test with:
+
+```sh
+npm test
+node tests/stream-browser.mjs   # requires Chromium, Playwright and FFmpeg
+node tests/browser.mjs          # existing local-file regression
+```
+
+Do not merge into the working package branches before Codex review and real Fire HD 10 / Android / Linux testing.
+
 ## What this prototype does
 
 Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, adaptive rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
