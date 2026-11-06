@@ -30,7 +30,7 @@ Open the `android-client` folder in Android Studio and let it sync the Gradle pr
 - `android:usesCleartextTraffic=true` is a deliberate **temporary LAN HTTP exception** to reach the current coordinator. Only private IPv4 and `.local`/`.lan` companion hosts are accepted by the connection field; this is not strong authentication or transport encryption. A future signed release should prefer trustworthy TLS / a restricted network security configuration.
 - Android WebView is a distinct runtime from Amazon Silk; decoder behavior, file picker support, fullscreen and autoplay need actual tablet testing.
 - The display stays awake for the whole foreground Activity, not just when a video is playing. Use the native checkbox to opt out or lock the screen manually.
-- The approved blue/green final artwork has not been committed to the repo. Launcher art remains a placeholder until the original transparent asset is supplied.
+- The approved blue/green launcher icon and navy startup splash have been added to this branch, including density-specific/adaptive icons. The original full-resolution transparent logo and icon are retained in the separate web branding PR #4; merge/coordinate branches before release. Actual Fire OS launch/splash appearance still needs hardware verification.
 - User files stay on the device; the coordinator still requires one matching movie file per player.
 
 ## Follow-up architecture
