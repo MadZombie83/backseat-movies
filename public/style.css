@@ -41,6 +41,12 @@ header p {
   color: #08152b;
   font-size: 28px;
 }
+.brand-mark {
+  display: block;
+  object-fit: contain;
+  background: transparent;
+  border-radius: 0;
+}
 .badge {
   font-size: 10px;
   border: 1px solid #31658a;
