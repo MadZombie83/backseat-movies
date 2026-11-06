@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createApp } from "../src/server.mjs";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const dir = mkdtempSync(join(tmpdir(), "backseat-stream-browser-"));
+const filename = join(dir, "family-movie.mp4");
+execFileSync("ffmpeg", [
+  "-loglevel", "error", "-y",
+  "-f", "lavfi", "-i", "testsrc=size=320x180:rate=24",
+  "-f", "lavfi", "-i", "sine=frequency=440",
+  "-t", "45", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+  "-c:a", "aac", "-movflags", "+faststart", filename,
+]);
+const app = createApp({ sharedMoviePath: filename });
+await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  headless: true,
+});
+const pages = [];
+const contexts = [];
+const errors = [];
+try {
+  for (let i = 0; i < 2; i++) {
+    const context = await browser.newContext();
+    contexts.push(context);
+    const page = await context.newPage();
+    pages.push(page);
+    page.setDefaultTimeout(15000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${app.server.address().port}`);
+    assert.equal(await page.locator("#file").inputValue(), "");
+  }
+  const [parent, child] = pages;
+  await parent.locator("#create").click();
+  await parent.waitForFunction(() => document.querySelector("#code").value.length === 6);
+  await parent.waitForFunction(() => document.querySelector("video").duration >= 44);
+  assert.match(await parent.locator("#media").textContent(), /Streaming: family-movie.mp4/);
+  await child.locator("#code").fill(await parent.locator("#code").inputValue());
+  await child.locator("#join").click();
+  await child.waitForFunction(() => document.querySelector("video").duration >= 44);
+  assert.match(await child.locator("#media").textContent(), /Streaming: family-movie.mp4/);
+  for (const page of pages) {
+    assert.equal(await page.locator("#file").inputValue(), "");
+    await page.locator("#prepare").click();
+  }
+  await parent.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].every((li) =>
+      li.textContent.includes("prepared"),
+    ),
+  );
+  await parent.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return !video.paused && video.currentTime > 2;
+    });
+  const first = await Promise.all(
+    pages.map((page) =>
+      page.locator("video").evaluate((video) => video.currentTime),
+    ),
+  );
+  assert.ok(Math.abs(first[0] - first[1]) < 0.5, JSON.stringify(first));
+  await parent.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  await parent.locator("#position").fill("25");
+  await parent.locator("#seek").click();
+  for (const page of pages)
+    await page.waitForFunction(() =>
+      Math.abs(document.querySelector("video").currentTime - 25) < 0.25,
+    );
+  await parent.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      return !video.paused && video.currentTime > 25;
+    });
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const resumed = await Promise.all(
+    pages.map((page) =>
+      page.locator("video").evaluate((video) => video.currentTime),
+    ),
+  );
+  assert.ok(Math.abs(resumed[0] - resumed[1]) < 0.5, JSON.stringify(resumed));
+  assert.match(await child.locator("#bufferedAhead").textContent(), /Browser video buffer/);
+  assert.deepEqual(errors, []);
+  console.log("Shared movie source streams to both players; play, pause, seek, and sync pass", {
+    first, resumed,
+  });
+} finally {
+  await browser.close();
+  for (const client of app.wss.clients) client.terminate();
+  await new Promise((resolve) => app.server.close(resolve));
+  rmSync(dir, { recursive: true, force: true });
+}
