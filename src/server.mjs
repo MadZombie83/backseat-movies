@@ -327,14 +327,14 @@ export function createApp({
                 requiredStartupSeconds(member.positionMs / 1000,
                   member.media.duration) * 1000))
             member.ready = false;
-          if (!member.ready) pause(room, "A playback screen is not ready");
+          if (!member.ready) pause(room, `${member.name} needs preparation or buffer recovery`);
           broadcast(room);
         } else if (m.type === "buffer") {
           if (member.role === "controller") return;
           member.ready = false;
           pause(
             room,
-            "A screen is buffering; wait until ready, then parent presses Play",
+            `${member.name} is buffering; wait until ready, then parent presses Play`,
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
@@ -445,7 +445,7 @@ export function createApp({
             m.playback = null;
           }
           pause(room, "Shared movie source disconnected; choose another source");
-        } else pause(room, "A screen disconnected");
+        } else pause(room, `${member.name} disconnected`);
         broadcast(room);
       }
     });
