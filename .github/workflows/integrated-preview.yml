@@ -72,6 +72,9 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin feature/package-artifact-verification
           git restore --source=FETCH_HEAD -- desktop
+          # Keep the new native sharing implementation from this PR rather
+          # than overwriting it with the older experimental packager branch.
+          git restore --source=HEAD -- desktop/main.mjs desktop/preload.cjs desktop/scripts/stage.mjs
           test -f desktop/scripts/stage.mjs
       - uses: actions/setup-node@v7
         with:
