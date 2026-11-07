@@ -4,8 +4,8 @@
 // Media time intervals MUST come from a verified media index; arbitrary MP4
 // byte offsets cannot be converted to timestamps by simple division.
 
-export const DEFAULT_AHEAD_MS = 5 * 60 * 1000;
-export const DEFAULT_BEHIND_MS = 60 * 1000;
+export const DEFAULT_AHEAD_MS = 60 * 1000;
+export const DEFAULT_BEHIND_MS = 10 * 1000;
 export const URGENT_AHEAD_MS = 30 * 1000;
 
 function isSafeIndex(i) {
