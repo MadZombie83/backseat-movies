@@ -131,8 +131,26 @@ try {
     [...document.querySelectorAll("#peerPlayback li")].some((li) =>
       li.textContent.includes("cal -215ms")),
   );
+  // The room's parent is allowed to stop decoding entirely while retaining
+  // Play/Pause controls. Only the child must remain prepared and playable.
+  await parent.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  await parent.locator("#controllerOnly").check();
+  await parent.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].some((li) =>
+      li.textContent.includes("parent") && li.textContent.includes("controller only")
+    ),
+  );
+  assert.equal(await parent.locator("video").evaluate((v) => v.hasAttribute("src")), false);
+  await parent.locator("#play").click();
+  await child.waitForFunction(() => {
+    const v = document.querySelector("video");
+    return !v.paused && v.currentTime > 26;
+  });
+  assert.equal(await parent.locator("video").evaluate((v) => v.paused), true);
   assert.deepEqual(errors, []);
-  console.log("Shared movie source streams to both players; play, pause, seek, and sync pass", {
+  console.log("Shared movie source streams to both players; play, pause, seek, sync and controller-only pass", {
     first, resumed,
   });
 } finally {
