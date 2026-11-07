@@ -27,6 +27,13 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 
 import java.net.URI;
 import java.util.Locale;
@@ -141,7 +148,7 @@ public final class MainActivity extends Activity {
         status.setTextColor(getColor(R.color.brand_text_secondary));
         connectionPanel.addView(status);
 
-        offlineConnections = new OfflineConnections(this, status);
+        offlineConnections = new OfflineConnections(this, status, this::showWifiJoinQr);
         mobileMovieServer = new MobileMovieServer(this);
 
         Button share = new Button(this);
@@ -162,6 +169,19 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Close", null)
                 .show());
         connectionPanel.addView(localWifi);
+
+        Button scan = new Button(this);
+        scan.setText("Scan room QR");
+        scan.setAllCaps(false);
+        scan.setTextColor(getColor(R.color.brand_navy));
+        scan.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
+        scan.setOnClickListener(v -> new IntentIntegrator(this)
+                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                .setPrompt("Scan the room QR on the parent screen")
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+                .initiateScan());
+        connectionPanel.addView(scan);
 
         player = new WebView(this);
         player.setBackgroundColor(getColor(R.color.brand_navy));
@@ -253,6 +273,41 @@ public final class MainActivity extends Activity {
             toggleConnections.setText(expanded ? "Hide settings" : "Connection");
     }
 
+    private static String escapeWifiQr(String value) {
+        return value.replace("\\", "\\\\")
+                .replace(";", "\\;")
+                .replace(":", "\\:")
+                .replace(",", "\\,")
+                .replace("\"", "\\\"");
+    }
+
+    private void showWifiJoinQr(String ssid, String password) {
+        try {
+            String payload = "WIFI:T:WPA;S:" + escapeWifiQr(ssid) +
+                    ";P:" + escapeWifiQr(password) + ";;";
+            BitMatrix bits = new QRCodeWriter().encode(payload,
+                    BarcodeFormat.QR_CODE, 360, 360);
+            Bitmap bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < 360; y++)
+                for (int x = 0; x < 360; x++)
+                    bitmap.setPixel(x, y, bits.get(x, y) ? Color.BLACK : Color.WHITE);
+            ImageView qrImage = new ImageView(this);
+            qrImage.setImageBitmap(bitmap);
+            qrImage.setAdjustViewBounds(true);
+            qrImage.setPadding(dp(16), dp(16), dp(16), dp(16));
+            new AlertDialog.Builder(this)
+                    .setTitle("Scan to join Backseat Wi-Fi")
+                    .setMessage("Scan with the other device's Wi-Fi QR scanner. " +
+                        "If it cannot scan, enter the network name and password in Wi-Fi settings.")
+                    .setView(qrImage)
+                    .setPositiveButton("Done", null)
+                    .show();
+        } catch (Exception error) {
+            status.setText("Wi-Fi QR unavailable: " + error.getMessage());
+            setSetupExpanded(true);
+        }
+    }
+
     private final class ShareMovieBridge {
         @JavascriptInterface
         public void pickMovie() {
@@ -316,7 +371,19 @@ public final class MainActivity extends Activity {
         connectedOrigin = origin;
         getPreferences(MODE_PRIVATE).edit().putString(URL_KEY, origin).apply();
         status.setText("Connecting to " + origin + "…");
-        player.loadUrl(origin);
+        String destination = origin;
+        try {
+            URI parsed = new URI(url);
+            String query = parsed.getRawQuery();
+            if (query != null && query.matches("join=[0-9]{6}"))
+                destination += "/?" + query;
+            else if (query != null) {
+                status.setText("This QR does not contain a valid six-digit room invitation.");
+                setSetupExpanded(true);
+                return;
+            }
+        } catch (Exception ignored) {}
+        player.loadUrl(destination);
     }
 
     private static String originOf(String input) {
@@ -386,6 +453,22 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        IntentResult scanned = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (scanned != null) {
+            if (scanned.getContents() != null) {
+                String invite = scanned.getContents();
+                String qrOrigin = originOf(invite);
+                if (qrOrigin != null && isAllowedLanOrigin(qrOrigin) &&
+                        invite.matches("https?://[^?#]+/\\?join=[0-9]{6}")) {
+                    address.setText(qrOrigin);
+                    connectToServer(invite);
+                } else {
+                    status.setText("Scan a local Backseat Movies room invitation.");
+                    setSetupExpanded(true);
+                }
+            }
+            return;
+        }
         if (requestCode == FILE_PICKER_REQUEST && pendingFiles != null) {
             pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
             pendingFiles = null;
