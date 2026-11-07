@@ -40,6 +40,9 @@ try {
   await parent.waitForFunction(() => document.querySelector("#code").value.length === 6);
   await parent.waitForFunction(() => document.querySelector("video").duration >= 44);
   assert.match(await parent.locator("#media").textContent(), /Streaming: family-movie.mp4/);
+  assert.match(await parent.locator("#movieTime").textContent(),
+    /00:00:00\.\d{3} \/ 00:00:45\.\d{3}/);
+  assert.match(await parent.locator("#bufferPlan").textContent(), /60-second/);
   await child.locator("#code").fill(await parent.locator("#code").inputValue());
   await child.locator("#join").click();
   await child.waitForFunction(() => document.querySelector("video").duration >= 44);
@@ -59,6 +62,15 @@ try {
       const video = document.querySelector("video");
       return !video.paused && video.currentTime > 2;
     });
+  for (const page of pages) {
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("#peerPlayback li")].length === 2 &&
+      [...document.querySelectorAll("#peerPlayback li")].every(
+        (li) => /\d\d:\d\d:\d\d\.\d{3}/.test(li.textContent) &&
+          !li.textContent.includes("not reporting")
+      ),
+    );
+  }
   const first = await Promise.all(
     pages.map((page) =>
       page.locator("video").evaluate((video) => video.currentTime),
