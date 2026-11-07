@@ -33,6 +33,7 @@ test("playable buffered span gates streamed start, including near movie end", ()
   assert.equal(requiredStartupSeconds(44, 45), 1);
   assert.equal(hasStartupBuffer(ranges([[40, 45]]), 43, 45, 4), true);
   assert.equal(requiredStartupSeconds(NaN, 45), null);
+  assert.equal(requiredStartupSeconds(0, 0), null);
 });
 
 test("reports actual media position to millisecond with browser-controlled buffer health", () => {

@@ -159,6 +159,7 @@ export function createApp({
         m.media = null;
         m.playback = null;
         m.bufferAheadMs = null;
+        m.streaming = false;
       }
       broadcast(room);
     }
@@ -172,6 +173,7 @@ export function createApp({
       m.media = null;
       m.playback = null;
       m.bufferAheadMs = null;
+      m.streaming = false;
     }
     broadcast(room);
   };
@@ -249,6 +251,25 @@ export function createApp({
             };
             room.members.set(member.id, member);
             if (!room.host) room.host = member.id;
+          } else {
+            // A token rejoin must adopt the role the client is actually in.
+            // Otherwise a controller-only screen can reconnect as a playback
+            // screen (and block readiness forever), or the reverse.
+            const requestedRole = m.role === "controller" ? "controller" : "play";
+            const otherPlayers = [...room.members.values()].filter(
+              (p) => p.id !== member.id && p.role !== "controller",
+            ).length;
+            if (
+              requestedRole !== member.role &&
+              (requestedRole === "controller" || otherPlayers < 4)
+            ) {
+              member.role = requestedRole;
+              member.media = null;
+              member.streaming = false;
+            }
+            // If every playback seat is taken, keep the previous role; the
+            // welcome carries the authoritative role so the client can sync
+            // its Controller Only checkbox instead of disagreeing with us.
           }
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
           member.ws = ws;
@@ -262,6 +283,7 @@ export function createApp({
             id: member.id,
             token: member.token,
             code: room.code,
+            role: member.role,
             sharedMovie: movieFor(room, member),
           });
           broadcast(room);
@@ -310,7 +332,8 @@ export function createApp({
           member.media =
             m.media &&
             typeof m.media.size === "number" &&
-            Number.isFinite(m.media.duration)
+            Number.isFinite(m.media.duration) &&
+            m.media.duration > 0
               ? { size: m.media.size, duration: m.media.duration }
               : null;
           member.streaming = m.streaming === true;
@@ -416,6 +439,9 @@ export function createApp({
         member.playback = null;
         member.bufferAheadMs = null;
         member.left = now();
+        // A reconnecting source re-announces its movie; never keep a stale
+        // offer that could be approved into a dead stream URL.
+        member.offer = null;
         if (room.source?.ownerId === member.id) {
           // Do not advertise an unreachable Android/Fire movie source.
           room.source = null;
@@ -423,6 +449,8 @@ export function createApp({
             m.ready = m.role === "controller";
             m.media = null;
             m.playback = null;
+            m.bufferAheadMs = null;
+            m.streaming = false;
           }
           pause(room, "Shared movie source disconnected; choose another source");
         } else pause(room, "A screen disconnected");
