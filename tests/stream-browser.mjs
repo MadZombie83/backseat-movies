@@ -72,10 +72,12 @@ try {
     /Shared movie decoded:/);
   assert.match(await parent.locator("#movieTime").textContent(),
     /00:00:00\.\d{3} \/ 00:00:45\.\d{3}/);
-  await parent.waitForFunction(() =>
-    document.querySelector("#bufferPlan").textContent.includes("60-second") ||
-    document.querySelector("#bufferPlan").textContent.includes("60s managed cache"));
-  assert.match(await parent.locator("#bufferPlan").textContent(), /60-second|60s managed cache/);
+  await parent.waitForFunction(() => {
+    const message = document.querySelector("#bufferPlan").textContent;
+    return /Preparing:.*2s minimum|Ready with/.test(message);
+  });
+  assert.match(await parent.locator("#bufferPlan").textContent(),
+    /Preparing:.*2s minimum|Ready with/);
   await child.locator("#file").setInputFiles(filename);
   // Scan-invite equivalent: QR/URL embeds the host address and room code.
   const roomCode = await parent.locator("#code").inputValue();
