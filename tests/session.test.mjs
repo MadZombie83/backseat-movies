@@ -41,7 +41,7 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   b.send({ type: "command", action: "play", position: 0 });
   assert.match((await b.wait((m) => m.type === "error")).message, /parent/);
   a.send({ type: "command", action: "play", position: 0 });
-  assert.match((await a.wait((m) => m.type === "error")).message, /prepared/);
+  assert.match((await a.wait((m) => m.type === "error")).message, /movie not loaded/);
   for (const c of [a, b])
     c.send({ type: "ready", ready: true, media: { size: 123, duration: 100 } });
   await a.wait(
@@ -77,7 +77,7 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
     (m) => m.type === "state" && m.players.some((p) => p.media?.size === 999),
   );
   a.send({ type: "command", action: "play", position: 0 });
-  assert.match((await a.wait((m) => m.type === "error")).message, /matching/);
+  assert.match((await a.wait((m) => m.type === "error")).message, /does not match/);
   for (let i = 0; i < 2; i++) {
     const c = await add({ code: wa.code });
     await c.wait((m) => m.type === "welcome");
