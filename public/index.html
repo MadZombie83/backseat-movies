@@ -27,6 +27,9 @@
           A shared movie automatically streams to joined screens when the companion offers one. Otherwise choose the same local file on each device.
         </p>
         <p id="sharedHelp">To stream from one computer, its companion can offer a configured movie to all connected screens. No extra copies are needed.</p>
+        <button id="shareMovie" type="button">Share Movie from this device</button>
+        <p id="shareHelp" class="smallnote">On the installed Linux or Android/Fire app, choose a video here to offer it to the room. Other devices will load the shared stream; no separate file selections.</p>
+        <button id="approveMovie" type="button" hidden>Approve offered movie</button>
         <button id="useShared" hidden>Use shared movie</button>
         <p id="sharedStatus" role="status"></p>
         <label
@@ -56,6 +59,11 @@
             </div>
           </div>
         </div>
+        <label class="check" for="controllerOnly">
+          <input id="controllerOnly" type="checkbox" />
+          Controller only — do not play the movie on this device
+        </label>
+        <p class="smallnote">Parents can manage Play, Pause, and Seek while this device uses no video decoder. Sharing a movie does not require playing it here.</p>
         <button id="prepare">Prepare this screen</button>
         <button id="fullscreen">Fullscreen</button>
         <p id="fullscreenStatus" role="status"></p>

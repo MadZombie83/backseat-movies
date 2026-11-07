@@ -41,18 +41,29 @@ try {
   await parent.locator("#file").setInputFiles(filename);
   await parent.locator("#create").click();
   await parent.waitForFunction(() => document.querySelector("#code").value.length === 6);
-  await parent.waitForFunction(() => document.querySelector("video").duration >= 44);
+  await parent.waitForFunction(() => {
+    const v = document.querySelector("video");
+    return v.readyState >= 1 && v.currentSrc.includes("/stream/") &&
+      v.duration >= 44 && document.querySelector("#media").textContent.includes("seconds");
+  });
   assert.match(await parent.locator("#media").textContent(), /Streaming: family-movie.mp4/);
   assert.equal(await parent.locator("#file").inputValue(), "");
   assert.match(await parent.locator("#sharedStatus").textContent(),
     /Shared movie decoded:/);
   assert.match(await parent.locator("#movieTime").textContent(),
     /00:00:00\.\d{3} \/ 00:00:45\.\d{3}/);
-  assert.match(await parent.locator("#bufferPlan").textContent(), /60-second/);
+  await parent.waitForFunction(() =>
+    document.querySelector("#bufferPlan").textContent.includes("60-second") ||
+    document.querySelector("#bufferPlan").textContent.includes("60s managed cache"));
+  assert.match(await parent.locator("#bufferPlan").textContent(), /60-second|60s managed cache/);
   await child.locator("#file").setInputFiles(filename);
   await child.locator("#code").fill(await parent.locator("#code").inputValue());
   await child.locator("#join").click();
-  await child.waitForFunction(() => document.querySelector("video").duration >= 44);
+  await child.waitForFunction(() => {
+    const v = document.querySelector("video");
+    return v.readyState >= 1 && v.currentSrc.includes("/stream/") &&
+      v.duration >= 44 && document.querySelector("#media").textContent.includes("seconds");
+  });
   assert.match(await child.locator("#media").textContent(), /Streaming: family-movie.mp4/);
   assert.match(await child.locator("#sharedStatus").textContent(),
     /Shared movie decoded:/);
@@ -131,8 +142,26 @@ try {
     [...document.querySelectorAll("#peerPlayback li")].some((li) =>
       li.textContent.includes("cal -215ms")),
   );
+  // The room's parent is allowed to stop decoding entirely while retaining
+  // Play/Pause controls. Only the child must remain prepared and playable.
+  await parent.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  await parent.locator("#controllerOnly").check();
+  await parent.waitForFunction(() =>
+    [...document.querySelectorAll("#players li")].some((li) =>
+      li.textContent.includes("parent") && li.textContent.includes("controller only")
+    ),
+  );
+  assert.equal(await parent.locator("video").evaluate((v) => v.hasAttribute("src")), false);
+  await parent.locator("#play").click();
+  await child.waitForFunction(() => {
+    const v = document.querySelector("video");
+    return !v.paused && v.currentTime > 26;
+  });
+  assert.equal(await parent.locator("video").evaluate((v) => v.paused), true);
   assert.deepEqual(errors, []);
-  console.log("Shared movie source streams to both players; play, pause, seek, and sync pass", {
+  console.log("Shared movie source streams to both players; play, pause, seek, sync and controller-only pass", {
     first, resumed,
   });
 } finally {

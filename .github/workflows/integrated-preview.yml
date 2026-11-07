@@ -27,6 +27,8 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin feature/android-offline-radio-probe
           git restore --source=FETCH_HEAD -- android-client
+          # Preserve the mobile SAF picker and range-server code in this PR.
+          git restore --source=HEAD -- android-client/app/src/main/java/com/backseatmovies/player/MainActivity.java android-client/app/src/main/java/com/backseatmovies/player/MobileMovieServer.java
           test -f android-client/app/build.gradle
       - uses: actions/setup-java@v6
         with:
@@ -72,6 +74,9 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin feature/package-artifact-verification
           git restore --source=FETCH_HEAD -- desktop
+          # Keep the new native sharing implementation from this PR rather
+          # than overwriting it with the older experimental packager branch.
+          git restore --source=HEAD -- desktop/main.mjs desktop/preload.cjs desktop/scripts/stage.mjs
           test -f desktop/scripts/stage.mjs
       - uses: actions/setup-node@v7
         with:
