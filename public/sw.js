@@ -1,4 +1,4 @@
-const CACHE = "backseat-shell-v4";
+const CACHE = "backseat-shell-v8";
 const SHELL = [
   "/",
   "/index.html",
@@ -6,6 +6,9 @@ const SHELL = [
   "/display.mjs",
   "/vendor/NoSleep.min.js",
   "/sync.mjs",
+  "/playback-metrics.mjs",
+  "/pause-recovery.mjs",
+  "/rolling-cache.mjs",
   "/style.css",
   "/manifest.webmanifest",
   "/icon.svg",

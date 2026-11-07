@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { WebSocket } from "ws";
-import { createApp } from "../src/server.mjs";
+import { createApp, validateMobileOffer } from "../src/server.mjs";
 async function client(url, hello) {
   const ws = new WebSocket(url);
   const queue = [];
@@ -88,4 +88,206 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   assert.equal((await a.wait((m) => m.type === "pong")).t0, 42);
   a.send({ type: "signal", to: wb.id, data: { type: "offer", sdp: "probe" } });
   assert.equal((await rejoin.wait((m) => m.type === "signal")).from, wa.id);
+});
+
+
+test("room broadcasts each device's millisecond playback with server timestamps", async (t) => {
+  const app = createApp();
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+  });
+  const add = async (hello) => {
+    const c = await client(url, hello);
+    clients.push(c);
+    return c;
+  };
+  const parent = await add({ create: true, name: "Galaxy" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  const child = await add({ code: welcome.code, name: "Fire" });
+  await child.wait((m) => m.type === "welcome");
+
+  parent.send({
+    type: "telemetry", positionMs: 1234567,
+    rate: 1.005, paused: false, buffering: false,
+    bufferedAheadMs: 52000, clockRttMs: 3.47, drift: 0.012,
+    timingDelayMs: -215,
+  });
+  const snapshot = await child.wait((m) =>
+    m.type === "state" && m.players.some(
+      (p) => p.name === "Galaxy" && p.playback?.positionMs === 1234567
+    ),
+  );
+  const sample = snapshot.players.find((p) => p.name === "Galaxy").playback;
+  assert.equal(sample.positionMs, 1234567);
+  assert.equal(sample.bufferedAheadMs, 52000);
+  assert.equal(sample.rate, 1.005);
+  assert.equal(sample.clockRttMs, 3.5);
+  assert.equal(sample.timingDelayMs, -215);
+  assert.ok(Number.isFinite(sample.serverAtMs));
+  assert.equal(typeof sample.serverAtMs, "number");
+
+  // Never let a connected client inject a non-finite or oversized position.
+  parent.send({
+    type: "telemetry", positionMs: 9999999999999,
+    rate: 99, paused: false, buffering: false,
+    bufferedAheadMs: -1,
+  });
+  const next = await child.wait((m) =>
+    m.type === "state" && m.players.some((p) =>
+      p.name === "Galaxy" && p.playback?.positionMs === 1234567),
+  );
+  assert.equal(next.players.find((p) => p.name === "Galaxy").playback.positionMs, 1234567);
+  parent.ws.close();
+  const disconnected = await child.wait((m) =>
+    m.type === "state" &&
+    m.players.some((p) => p.name === "Galaxy" && !p.online),
+  );
+  assert.equal(disconnected.players.find((p) => p.name === "Galaxy").playback, null);
+});
+
+test("shared source startup rejects ready clients lacking enough buffered media", async (t) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "backseat-prebuffer-"));
+  const filename = join(dir, "movie.mp4");
+  writeFileSync(filename, Buffer.alloc(65536, 1));
+  const app = createApp({ sharedMoviePath: filename });
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const parent = await client(url, { create: true, name: "Parent" });
+  clients.push(parent);
+  await parent.wait((m) => m.type === "welcome");
+  parent.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 65536, duration: 60 }, positionMs: 0,
+    bufferedAheadMs: 1500,
+  });
+  const notReady = await parent.wait((m) =>
+    m.type === "state" && m.players.length === 1 &&
+    m.players[0].streaming && !m.players[0].ready,
+  );
+  assert.equal(notReady.players[0].bufferAheadMs, 1500);
+  parent.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 65536, duration: 60 }, positionMs: 0,
+    bufferedAheadMs: 2700,
+  });
+  await parent.wait((m) => m.type === "state" && m.players[0].ready === true);
+  parent.send({ type: "command", action: "play", position: 0 });
+  const playing = await parent.wait((m) =>
+    m.type === "state" && m.state.playing === true,
+  );
+  assert.equal(playing.state.position, 0);
+});
+
+
+test("controller-only parent plays remote Android source without loading a movie", async (t) => {
+  const app = createApp();
+  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const connected = [];
+  t.after(() => {
+    for (const c of connected) c.ws.terminate();
+    app.wss.close(); app.server.close();
+  });
+  const open = async (hello) => {
+    const c = await client(url, hello);
+    connected.push(c);
+    return c;
+  };
+  const parent = await open({ create: true, name: "Kubuntu", role: "controller" });
+  const wp = await parent.wait((m) => m.type === "welcome");
+  const galaxy = await open({ code: wp.code, name: "Galaxy", role: "controller" });
+  const wg = await galaxy.wait((m) => m.type === "welcome");
+  const fire = await open({ code: wp.code, name: "Fire" });
+  await fire.wait((m) => m.type === "welcome");
+
+  const mobile = { url: "http://192.168.43.1:45123/stream/" + "a".repeat(64),
+    name: "Frosty.mp4", size: 1000000 };
+  galaxy.send({ type: "offer-movie", movie: mobile });
+  const offer = await parent.wait((m) => m.type === "movie-offer");
+  assert.equal(offer.from, wg.id);
+  assert.equal(offer.name, "Frosty.mp4");
+  assert.equal(offer.device, "Galaxy");
+
+  // The parent must approve; offers cannot replace a family's movie.
+  parent.send({ type: "approve-movie", from: wg.id });
+  const shared = await fire.wait((m) =>
+    m.type === "state" && m.sharedMovie?.url === mobile.url);
+  assert.equal(shared.state.playing, false);
+  assert.equal(shared.players.find((p) => p.id === wp.id).role, "controller");
+  assert.equal(shared.players.find((p) => p.id === wg.id).role, "controller");
+
+  // Neither the laptop parent nor the Galaxy source ever selects/decodes video.
+  fire.send({ type: "ready", ready: true, streaming: true,
+    media: { size: mobile.size, duration: 120 },
+    positionMs: 0, bufferedAheadMs: 2700 });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.name === "Fire" && p.ready));
+  parent.send({ type: "command", action: "play", position: 0 });
+  const playing = await fire.wait((m) =>
+    m.type === "state" && m.state.playing === true);
+  assert.equal(playing.state.position, 0);
+
+  parent.send({ type: "ready", ready: false, media: null });
+  const stillPlaying = await parent.wait((m) =>
+    m.type === "state" && m.state.seq === playing.state.seq);
+  assert.equal(stillPlaying.state.playing, true);
+
+  // If the source disappears, stop the room and revoke its URL.
+  galaxy.ws.close();
+  const revoked = await parent.wait((m) => m.type === "state" &&
+    m.state.reason.includes("Shared movie source disconnected"));
+  assert.equal(revoked.sharedMovie, null);
+  assert.equal(revoked.state.playing, false);
+});
+
+test("mobile offers validate only local random-token video URLs", () => {
+  assert.equal(validateMobileOffer({
+    url: "https://example.com/video.mp4", name: "x", size: 12 }), null);
+  assert.equal(validateMobileOffer({
+    url: "http://8.8.8.8:8788/stream/" + "a".repeat(64), name: "x", size: 12 }), null);
+  assert.equal(validateMobileOffer({
+    url: "http://192.168.1.1:8788/stream/../../../foo", name: "x", size: 12 }), null);
+  assert.equal(validateMobileOffer({
+    url: "http://192.168.1.1:8788/stream/" + "a".repeat(64),
+    name: "movie.mp4", size: 12 }).name, "movie.mp4");
+});
+
+test("desktop picker changes movie source for joined playback screens", async (t) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "backseat-share-movie-"));
+  const filename = join(dir, "frosty.mp4");
+  writeFileSync(filename, Buffer.alloc(5000));
+  const app = createApp();
+  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  t.after(() => { app.wss.clients.forEach((ws) => ws.terminate());
+    app.wss.close(); app.server.close();
+    rmSync(dir, { recursive: true, force: true }); });
+  const parent = await client(`ws://127.0.0.1:${app.server.address().port}`,
+    { create: true, name: "Laptop", role: "controller" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  assert.equal(welcome.sharedMovie, null);
+  const selected = app.setSharedMovie(filename);
+  assert.equal(selected.name, "frosty.mp4");
+  const changed = await parent.wait((m) =>
+    m.type === "state" && m.sharedMovie?.name === "frosty.mp4");
+  assert.equal(changed.sharedMovie.size, 5000);
+  assert.match(changed.sharedMovie.url, /\/stream\//);
+  assert.equal(changed.players[0].role, "controller");
 });

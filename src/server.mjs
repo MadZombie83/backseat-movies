@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
-import { VERSION, validPosition, targetTime } from "../public/sync.mjs";
+import { VERSION, validPosition, targetTime, normalizeDelay } from "../public/sync.mjs";
+import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
+import { requiredStartupSeconds } from "../public/playback-metrics.mjs";
 const assets = new Map(
   [
     "index.html",
@@ -13,6 +15,9 @@ const assets = new Map(
     "vendor/NoSleep.min.js",
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
+    "rolling-cache.mjs",
+    "playback-metrics.mjs",
+    "pause-recovery.mjs",
     "style.css",
     "sw.js",
     "manifest.webmanifest",
@@ -22,6 +27,26 @@ const assets = new Map(
     readFileSync(fileURLToPath(new URL("../public/" + f, import.meta.url))),
   ]),
 );
+// Native Android hosts only offer local, random-token byte-range URLs.
+// Strictly limit destinations to RFC1918 IPv4 addresses on private Wi-Fi.
+export function validateMobileOffer(movie) {
+  if (!movie || typeof movie !== "object" ||
+      typeof movie.name !== "string" || movie.name.length < 1 ||
+      movie.name.length > 180 || !Number.isSafeInteger(movie.size) ||
+      movie.size < 1 || typeof movie.url !== "string") return null;
+  try {
+    const url = new URL(movie.url);
+    const parts = url.hostname.split(".").map(Number);
+    if (url.protocol !== "http:" || parts.length !== 4 ||
+        parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255) ||
+        !(parts[0] === 10 || parts[0] === 192 && parts[1] === 168 ||
+          parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+        !/^\/stream\/[a-f0-9]{64}$/.test(url.pathname) || url.search || url.hash ||
+        url.username || url.password || !url.port || Number(url.port) < 1024)
+      return null;
+    return { name: movie.name, size: movie.size, url: url.href };
+  } catch { return null; }
+}
 const mime = {
   html: "text/html",
   mjs: "text/javascript",
@@ -30,10 +55,33 @@ const mime = {
   webmanifest: "application/manifest+json",
   svg: "image/svg+xml",
 };
-export function createApp({ now = () => performance.now() } = {}) {
+export function createApp({
+  now = () => performance.now(),
+  sharedMoviePath = process.env.BACKSEAT_SHARED_MOVIE,
+} = {}) {
   const rooms = new Map();
+  let sharedMovie = openSharedMovie(sharedMoviePath);
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
+    if (path.startsWith("/stream/")) {
+      const parts = path.split("/");
+      const room = parts.length === 4 ? rooms.get(parts[2]) : null;
+      const authorized =
+        room &&
+        [...room.members.values()].some(
+          (member) => member.ws && member.streamToken === parts[3],
+        );
+      if (!sharedMovie || !authorized) {
+        res.writeHead(404, {
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        });
+        res.end("Not found");
+        return;
+      }
+      serveSharedMovie(req, res, sharedMovie);
+      return;
+    }
     const key = path === "/" ? "/index.html" : path;
     if (!assets.has(key)) {
       res.writeHead(404);
@@ -62,22 +110,32 @@ export function createApp({ now = () => performance.now() } = {}) {
     if (ws?.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ v: VERSION, ...msg }));
   };
-  const snapshot = (r) => ({
+  const movieFor = (r, member) => r.source?.movie ||
+    (sharedMovie ? {
+      url: `/stream/${r.code}/${member.streamToken}`,
+      name: sharedMovie.name, size: sharedMovie.size,
+    } : null);
+  const snapshot = (r, member) => ({
     type: "state",
     state: r.state,
+    sharedMovie: movieFor(r, member),
     players: [...r.members.values()].map((m) => ({
       id: m.id,
       name: m.name,
       online: !!m.ws,
       ready: m.ready,
+      role: m.role || "play",
       media: m.media,
       drift: m.drift,
+      playback: m.ws?.readyState === WebSocket.OPEN ? (m.playback || null) : null,
+      bufferAheadMs: m.bufferAheadMs ?? null,
+      streaming: !!m.streaming,
     })),
     host: r.host,
     code: r.code,
   });
   const broadcast = (r) => {
-    for (const m of r.members.values()) send(m.ws, snapshot(r));
+    for (const m of r.members.values()) send(m.ws, snapshot(r, m));
   };
   const pause = (r, reason) => {
     r.state = {
@@ -87,6 +145,35 @@ export function createApp({ now = () => performance.now() } = {}) {
       playing: false,
       reason,
     };
+  };
+  // Electron's privileged native picker can select a file without exposing
+  // arbitrary filesystem paths to LAN clients or renderer JavaScript.
+  const setSharedMovie = (path) => {
+    const next = openSharedMovie(path);
+    sharedMovie = next;
+    for (const room of rooms.values()) {
+      room.source = null;
+      pause(room, "Movie source changed; prepare playback screens again");
+      for (const m of room.members.values()) {
+        m.ready = m.role === "controller";
+        m.media = null;
+        m.playback = null;
+        m.bufferAheadMs = null;
+      }
+      broadcast(room);
+    }
+    return { name: next.name, size: next.size };
+  };
+  const activateOffer = (room, owner) => {
+    room.source = { movie: owner.offer, ownerId: owner.id };
+    pause(room, "New shared movie; prepare playback screens again");
+    for (const m of room.members.values()) {
+      m.ready = m.role === "controller";
+      m.media = null;
+      m.playback = null;
+      m.bufferAheadMs = null;
+    }
+    broadcast(room);
   };
   wss.on("connection", (ws, req) => {
     if (
@@ -129,6 +216,7 @@ export function createApp({ now = () => performance.now() } = {}) {
               code,
               members: new Map(),
               host: null,
+              source: null,
               state: {
                 seq: 0,
                 position: 0,
@@ -145,13 +233,18 @@ export function createApp({ now = () => performance.now() } = {}) {
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
           if (!member) {
-            if (room.members.size >= 4)
-              return fail("This session already has four players");
+            if (room.members.size >= 5 ||
+                (m.role !== "controller" &&
+                 [...room.members.values()].filter((p) => p.role !== "controller").length >= 4))
+              return fail("This session supports a parent controller plus up to four playback screens");
             member = {
               id: randomBytes(8).toString("hex"),
               token: randomBytes(24).toString("hex"),
+              // Separate per-player stream bearer capability, never a room code.
+              streamToken: randomBytes(24).toString("hex"),
               name: String(m.name || "Screen").slice(0, 30),
-              ready: false,
+              ready: m.role === "controller",
+              role: m.role === "controller" ? "controller" : "play",
               media: null,
             };
             room.members.set(member.id, member);
@@ -159,7 +252,9 @@ export function createApp({ now = () => performance.now() } = {}) {
           }
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
           member.ws = ws;
-          member.ready = false;
+          member.ready = member.role === "controller";
+          member.playback = null;
+          member.bufferAheadMs = null;
           room.touched = now();
           pause(room, "A screen joined; prepare it, then parent presses Play");
           send(ws, {
@@ -167,12 +262,50 @@ export function createApp({ now = () => performance.now() } = {}) {
             id: member.id,
             token: member.token,
             code: room.code,
+            sharedMovie: movieFor(room, member),
           });
           broadcast(room);
           return;
         }
         room.touched = now();
-        if (m.type === "ready") {
+        if (m.type === "role") {
+          if (!["play", "controller"].includes(m.role))
+            return fail("Invalid screen role");
+          if (m.role === "play" && member.role !== "play" &&
+              [...room.members.values()].filter((p) => p.role === "play").length >= 4)
+            return fail("This room already has four playback screens");
+          if (member.role !== m.role) {
+            member.role = m.role;
+            member.ready = m.role === "controller";
+            member.media = null;
+            member.bufferAheadMs = null;
+            member.playback = null;
+            pause(room, "Screen role changed; prepare active players again");
+            broadcast(room);
+          }
+        } else if (m.type === "offer-movie") {
+          const offer = validateMobileOffer(m.movie);
+          if (!offer) return fail("Invalid local movie source; choose a playable movie on the source device");
+          member.offer = offer;
+          if (member.id === room.host) activateOffer(room, member);
+          else send(room.members.get(room.host)?.ws, {
+            type: "movie-offer", from: member.id, name: offer.name, size: offer.size,
+            device: member.name,
+          });
+        } else if (m.type === "approve-movie") {
+          if (member.id !== room.host) return fail("Only the parent approves a movie from another device");
+          const owner = room.members.get(m.from);
+          if (!owner || !owner.ws || !owner.offer)
+            return fail("Movie source is no longer connected");
+          activateOffer(room, owner);
+        } else if (m.type === "ready") {
+          if (member.role === "controller") {
+            member.ready = true;
+            member.media = null;
+            member.streaming = false;
+            broadcast(room);
+            return;
+          }
           member.ready = m.ready === true;
           member.media =
             m.media &&
@@ -180,10 +313,24 @@ export function createApp({ now = () => performance.now() } = {}) {
             Number.isFinite(m.media.duration)
               ? { size: m.media.size, duration: m.media.duration }
               : null;
-          if (!member.media) member.ready = false;
-          if (!member.ready) pause(room, "A screen is not ready");
+          member.streaming = m.streaming === true;
+          member.positionMs = Number.isSafeInteger(m.positionMs) &&
+            m.positionMs >= 0 && m.positionMs <= 604800000
+            ? m.positionMs : Math.round(room.state.position * 1000);
+          member.bufferAheadMs = Number.isFinite(m.bufferedAheadMs) &&
+            m.bufferedAheadMs >= 0 && m.bufferedAheadMs <= 600000
+            ? Math.round(m.bufferedAheadMs) : null;
+          // A streaming screen may only report Ready after the browser has
+          // enough contiguous decoded media to start safely.
+          if (!member.media ||
+              (member.streaming && (member.bufferAheadMs ?? 0) + 150 <
+                requiredStartupSeconds(member.positionMs / 1000,
+                  member.media.duration) * 1000))
+            member.ready = false;
+          if (!member.ready) pause(room, "A playback screen is not ready");
           broadcast(room);
         } else if (m.type === "buffer") {
+          if (member.role === "controller") return;
           member.ready = false;
           pause(
             room,
@@ -191,9 +338,31 @@ export function createApp({ now = () => performance.now() } = {}) {
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
-          member.drift = Number.isFinite(m.drift)
-            ? Math.round(m.drift * 1000)
-            : null;
+          member.drift = Number.isFinite(m.drift) && Math.abs(m.drift) <= 10
+            ? Math.round(m.drift * 1000) : null;
+          // The server timestamps receipt with its own monotonic clock.
+          // Client clocks are not trusted as a common time reference.
+          const valid =
+            Number.isSafeInteger(m.positionMs) && m.positionMs >= 0 &&
+            m.positionMs <= 604800000 &&
+            Number.isFinite(m.rate) && m.rate >= 0 && m.rate <= 2 &&
+            typeof m.paused === "boolean" &&
+            typeof m.buffering === "boolean" &&
+            Number.isSafeInteger(m.bufferedAheadMs) &&
+            m.bufferedAheadMs >= 0 && m.bufferedAheadMs <= 600000;
+          if (valid) {
+            member.playback = {
+              positionMs: m.positionMs, rate: m.rate, paused: m.paused,
+              timingDelayMs: Number.isFinite(m.timingDelayMs)
+                ? normalizeDelay(m.timingDelayMs) : 0,
+              buffering: m.buffering, bufferedAheadMs: m.bufferedAheadMs,
+              serverAtMs: now(),
+              clockRttMs: Number.isFinite(m.clockRttMs) &&
+                m.clockRttMs >= 0 && m.clockRttMs <= 10000
+                ? Math.round(m.clockRttMs * 10) / 10 : null,
+            };
+            member.bufferAheadMs = m.bufferedAheadMs;
+          }
         } else if (m.type === "signal") {
           const peer = room.members.get(m.to);
           if (peer && JSON.stringify(m.data).length < 10000)
@@ -206,22 +375,24 @@ export function createApp({ now = () => performance.now() } = {}) {
             !validPosition(m.position)
           )
             return fail("Invalid playback command");
-          const players = [...room.members.values()],
-            base = players[0].media;
+          const players = [...room.members.values()].filter((p) => p.role !== "controller"),
+            base = players[0]?.media;
           if (
             m.action === "play" &&
-            (!base ||
+            (players.length === 0 || !base ||
               players.some(
                 (p) =>
                   !p.ws ||
                   !p.ready ||
                   !p.media ||
                   p.media.size !== base.size ||
-                  Math.abs(p.media.duration - base.duration) > 0.5,
+                  Math.abs(p.media.duration - base.duration) > 0.5 ||
+                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < requiredStartupSeconds(m.position,
+                    p.media.duration) * 1000),
               ))
           )
             return fail(
-              "Every screen must be connected, prepared, and have matching movie size and duration",
+              "Every screen must be connected, prepared, buffered for startup, and have matching movie size and duration",
             );
           room.state = {
             seq: room.state.seq + 1,
@@ -241,9 +412,20 @@ export function createApp({ now = () => performance.now() } = {}) {
     ws.on("close", () => {
       if (member && member.ws === ws) {
         member.ws = null;
-        member.ready = false;
+        member.ready = member.role === "controller";
+        member.playback = null;
+        member.bufferAheadMs = null;
         member.left = now();
-        pause(room, "A screen disconnected");
+        if (room.source?.ownerId === member.id) {
+          // Do not advertise an unreachable Android/Fire movie source.
+          room.source = null;
+          for (const m of room.members.values()) {
+            m.ready = m.role === "controller";
+            m.media = null;
+            m.playback = null;
+          }
+          pause(room, "Shared movie source disconnected; choose another source");
+        } else pause(room, "A screen disconnected");
         broadcast(room);
       }
     });
@@ -271,11 +453,21 @@ export function createApp({ now = () => performance.now() } = {}) {
     }
   }, 2000);
   timer.unref();
+  // Push small peer snapshots periodically, independently of the 2s
+  // heartbeat. 250ms client telemetry enables interactive shared diagnostics.
+  const telemetryTimer = setInterval(() => {
+    for (const room of rooms.values()) {
+      if ([...room.members.values()].some((m) => m.ws?.readyState === WebSocket.OPEN))
+        broadcast(room);
+    }
+  }, 300);
+  telemetryTimer.unref();
   server.on("close", () => {
     clearInterval(timer);
+    clearInterval(telemetryTimer);
     wss.close();
   });
-  return { server, wss, rooms };
+  return { server, wss, rooms, setSharedMovie };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createApp();
