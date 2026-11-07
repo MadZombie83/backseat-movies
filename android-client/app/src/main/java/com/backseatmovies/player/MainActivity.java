@@ -57,6 +57,10 @@ public final class MainActivity extends Activity {
     private String connectedOrigin;
     private OfflineConnections offlineConnections;
     private MobileMovieServer mobileMovieServer;
+    private LinearLayout connectionPanel;
+    private TextView compactStatus;
+    private Button toggleConnections;
+    private boolean setupExpanded = true;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -71,19 +75,40 @@ public final class MainActivity extends Activity {
         root.addView(content, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        // Once connected, collapse the original oversized native settings
+        // header. A 46dp strip remains so settings can be reopened on demand.
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        compactStatus = new TextView(this);
+        compactStatus.setText("Backseat Movies");
+        compactStatus.setTextColor(getColor(R.color.brand_text_primary));
+        topBar.addView(compactStatus, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        toggleConnections = new Button(this);
+        toggleConnections.setAllCaps(false);
+        toggleConnections.setText("Hide settings");
+        toggleConnections.setTextColor(getColor(R.color.brand_navy));
+        toggleConnections.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
+        toggleConnections.setOnClickListener(v -> setSetupExpanded(!setupExpanded));
+        topBar.addView(toggleConnections, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)));
+        content.addView(topBar);
+        connectionPanel = new LinearLayout(this);
+        connectionPanel.setOrientation(LinearLayout.VERTICAL);
+        content.addView(connectionPanel);
 
         ImageView brandImage = new ImageView(this);
         brandImage.setImageResource(R.drawable.splash_logo);
         brandImage.setAdjustViewBounds(true);
         brandImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        content.addView(brandImage, new LinearLayout.LayoutParams(
+        connectionPanel.addView(brandImage, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
 
         TextView heading = new TextView(this);
         heading.setText("One Movie. Every Screen. Together.");
         heading.setTextSize(17);
         heading.setTextColor(getColor(R.color.brand_text_primary));
-        content.addView(heading);
+        connectionPanel.addView(heading);
 
         address = new EditText(this);
         address.setSingleLine(true);
@@ -91,14 +116,14 @@ public final class MainActivity extends Activity {
         address.setTextColor(getColor(R.color.brand_text_primary));
         address.setHintTextColor(getColor(R.color.brand_text_secondary));
         address.setText(getPreferences(MODE_PRIVATE).getString(URL_KEY, ""));
-        content.addView(address, new LinearLayout.LayoutParams(
+        connectionPanel.addView(address, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         Button connect = new Button(this);
         connect.setText("Connect to companion");
         connect.setTextColor(getColor(R.color.brand_navy));
         connect.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
-        content.addView(connect);
+        connectionPanel.addView(connect);
         connect.setOnClickListener(v -> connectToServer(address.getText().toString().trim()));
 
         stayAwake = new CheckBox(this);
@@ -109,12 +134,12 @@ public final class MainActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AWAKE_KEY, checked).apply();
             applyScreenAwake();
         });
-        content.addView(stayAwake);
+        connectionPanel.addView(stayAwake);
 
         status = new TextView(this);
         status.setText("Start the companion on your laptop, then enter its LAN address.");
         status.setTextColor(getColor(R.color.brand_text_secondary));
-        content.addView(status);
+        connectionPanel.addView(status);
 
         offlineConnections = new OfflineConnections(this, status);
         mobileMovieServer = new MobileMovieServer(this);
@@ -124,7 +149,7 @@ public final class MainActivity extends Activity {
         share.setTextColor(getColor(R.color.brand_navy));
         share.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
         share.setOnClickListener(v -> openNativeMoviePicker());
-        content.addView(share);
+        connectionPanel.addView(share);
         Button localWifi = new Button(this);
         localWifi.setText("Offline connection options (experimental)");
         localWifi.setTextColor(getColor(R.color.brand_navy));
@@ -136,7 +161,7 @@ public final class MainActivity extends Activity {
                 .setNeutralButton("Stop local Wi-Fi", (dialog, which) -> offlineConnections.stopHotspot())
                 .setNegativeButton("Close", null)
                 .show());
-        content.addView(localWifi);
+        connectionPanel.addView(localWifi);
 
         player = new WebView(this);
         player.setBackgroundColor(getColor(R.color.brand_navy));
@@ -162,11 +187,15 @@ public final class MainActivity extends Activity {
                                         android.webkit.WebResourceError error) {
                 if (request.isForMainFrame()) {
                     status.setText("Unable to reach the companion. Check address, Wi-Fi and firewall.");
+                    compactStatus.setText("Connection failed");
+                    setSetupExpanded(true);
                 }
             }
             @Override
             public void onPageFinished(WebView view, String url) {
                 status.setText("Connected to " + connectedOrigin + " · Share Movie here or join an existing room.");
+                compactStatus.setText("Backseat Movies · Connected");
+                setSetupExpanded(false);
             }
         });
         player.setWebChromeClient(new WebChromeClient() {
@@ -214,6 +243,14 @@ public final class MainActivity extends Activity {
         if (savedInstanceState == null && address.length() > 0) {
             connectToServer(address.getText().toString().trim());
         }
+    }
+
+    private void setSetupExpanded(boolean expanded) {
+        setupExpanded = expanded;
+        if (connectionPanel != null)
+            connectionPanel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        if (toggleConnections != null)
+            toggleConnections.setText(expanded ? "Hide settings" : "Connection");
     }
 
     private final class ShareMovieBridge {
