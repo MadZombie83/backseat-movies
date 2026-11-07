@@ -36,9 +36,6 @@ try {
     assert.equal(await page.locator("#file").inputValue(), "");
   }
   const [parent, child] = pages;
-  await parent.route("**/connect-info", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json",
-      body: JSON.stringify({ addresses: ["192.168.43.1"] }) }));
   // A previously chosen local file must never prevent the newly announced
   // companion-shared movie from becoming the source on this screen.
   await parent.locator("#file").setInputFiles(filename);
@@ -50,12 +47,16 @@ try {
     !!document.querySelector("#joinQr svg") &&
     document.querySelector("#inviteLink").value.includes("?join="));
   assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), false);
-  // Multiple local interfaces may exist; the parent can choose the one
-  // reachable by the children's devices instead of sharing a VPN IP.
-  await parent.locator("#inviteAddress").selectOption(
-    `http://192.168.43.1:${app.server.address().port}`);
-  assert.match(await parent.locator("#inviteLink").inputValue(),
-    /^http:\/\/192\.168\.43\.1:\d+\/\?join=\d{6}$/);
+  // Never assume the runner has a specific private IP. A desktop may
+  // have multiple interfaces; the user can select a reachable one.
+  const choices = await parent.locator("#inviteAddress option").evaluateAll(
+    (options) => options.map((opt) => opt.value));
+  assert.ok(choices.length >= 1, "At least one private LAN URL is offered");
+  await parent.locator("#inviteAddress").selectOption(choices[choices.length - 1]);
+  const invitation = new URL(await parent.locator("#inviteLink").inputValue());
+  assert.match(invitation.hostname, /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/);
+  assert.equal(invitation.searchParams.get("join"),
+    await parent.locator("#code").inputValue());
   await parent.locator("#connectionDetails summary").click();
   assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), true);
   await parent.locator("#connectionDetails summary").click();
