@@ -120,6 +120,28 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      // The server is authoritative on role during a token rejoin. Sync the
+      // checkbox before the shared-source block so a controller never tries
+      // to decode (and a playback screen is never excluded from readiness).
+      if (m.role && (m.role === "controller") !== controllerOnly()) {
+        $("controllerOnly").checked = m.role === "controller";
+        try {
+          localStorage.setItem(
+            "backseatControllerOnly",
+            String(m.role === "controller"),
+          );
+        } catch {}
+        if (m.role === "controller") {
+          v.pause();
+          v.removeAttribute("src");
+          v.load();
+          media = null;
+          prepared = false;
+          playbackAuthorized = false;
+          sharedMode = false;
+          $("media").textContent = "Controller only — no video loaded or playing";
+        }
+      }
       const previousSharedUrl = sharedMovie?.url || null;
       sharedMovie = m.sharedMovie || null;
       $("useShared").hidden = !sharedMovie;
@@ -173,7 +195,22 @@ function connect(create = false) {
         $("sharedStatus").textContent = sharedMovie
           ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
           : "No movie shared yet. Select Share Movie on a source device.";
-        if (!controllerOnly() && sharedMovie) useSharedMovie();
+        if (!sharedMovie && sharedMode) {
+          // The source disconnected or stopped sharing. Drop the dead stream
+          // instead of leaving a prepared screen pointed at an unreachable URL.
+          clearTimeout(playTimer);
+          v.pause();
+          v.removeAttribute("src");
+          v.load();
+          sharedMode = false;
+          media = null;
+          prepared = false;
+          playbackAuthorized = false;
+          $("bufferedAhead").hidden = true;
+          $("bufferPlan").hidden = true;
+          $("media").textContent = "No movie loaded";
+          ready();
+        } else if (!controllerOnly() && sharedMovie) useSharedMovie();
       }
       host = m.host;
       peers = m.players;
@@ -307,6 +344,13 @@ function useSharedMovie() {
   if (!sharedMovie || !connected) {
     status("Connect to a companion sharing a movie first.");
     return;
+  }
+  if (location.protocol === "https:" && sharedMovie.url.startsWith("http:")) {
+    prepared = false;
+    ready();
+    return status(
+      "This movie source is plain HTTP and cannot load on an HTTPS page. Use the companion's HTTP address or enable TLS on the source device.",
+    );
   }
   prepared = false;
   playbackAuthorized = false;
