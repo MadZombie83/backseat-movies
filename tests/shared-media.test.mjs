@@ -106,8 +106,24 @@ test("companion shares one movie to approved room players via byte ranges", asyn
   const post = await fetch(url, { method: "POST" });
   assert.equal(post.status, 405);
 
+  // A rejoined device must receive a new short-lived media capability.
+  // The old URL must stop authorizing fresh requests immediately.
+  const renewed = await pair({
+    code: owner.info.code,
+    token: child.info.token,
+    name: "Fire tablet reconnected",
+  });
+  assert.equal(renewed.info.id, child.info.id);
+  assert.notEqual(renewed.info.sharedMovie.url, child.info.sharedMovie.url);
+  assert.equal((await fetch(url)).status, 404);
+  const renewedGet = await fetch(root + renewed.info.sharedMovie.url, {
+    headers: { Range: "bytes=0-3" },
+  });
+  assert.equal(renewedGet.status, 206);
+  assert.deepEqual(Buffer.from(await renewedGet.arrayBuffer()), bytes.subarray(0, 4));
+
   // The server must not return bytes from a different file after a mutation.
   writeFileSync(filename, Buffer.from("changed"));
-  const stale = await fetch(url);
+  const stale = await fetch(root + renewed.info.sharedMovie.url);
   assert.equal(stale.status, 409);
 });

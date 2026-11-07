@@ -37,6 +37,10 @@ export function createApp({
 } = {}) {
   const rooms = new Map();
   const sharedMovie = openSharedMovie(sharedMoviePath);
+  // Prevent a room member (or leaked bearer URL) from exhausting disk descriptors.
+  // The same budget applies across all rooms; HTTP range readers release on close.
+  const maxActiveStreams = 16;
+  let activeStreams = 0;
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
     if (path.startsWith("/stream/")) {
@@ -45,7 +49,7 @@ export function createApp({
       const authorized =
         room &&
         [...room.members.values()].some(
-          (member) => member.ws && member.streamToken === parts[3],
+          (member) => member.ws?.readyState === WebSocket.OPEN && member.streamToken === parts[3],
         );
       if (!sharedMovie || !authorized) {
         res.writeHead(404, {
@@ -55,7 +59,32 @@ export function createApp({
         res.end("Not found");
         return;
       }
-      serveSharedMovie(req, res, sharedMovie);
+      if (activeStreams >= maxActiveStreams) {
+        res.writeHead(503, {
+          "Cache-Control": "no-store",
+          "Retry-After": "1",
+          "Content-Length": "0",
+        });
+        res.end();
+        return;
+      }
+      activeStreams++;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        activeStreams--;
+      };
+      res.once("close", release);
+      try {
+        serveSharedMovie(req, res, sharedMovie);
+      } catch {
+        release();
+        if (!res.headersSent) {
+          res.writeHead(500, { "Cache-Control": "no-store" });
+          res.end();
+        } else res.destroy();
+      }
       return;
     }
     const key = path === "/" ? "/index.html" : path;
@@ -184,6 +213,9 @@ export function createApp({
             if (!room.host) room.host = member.id;
           }
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
+          // Rejoins revoke the previous media URL immediately; a reconnecting
+          // player receives its own replacement stream capability in welcome.
+          member.streamToken = randomBytes(24).toString("hex");
           member.ws = ws;
           member.ready = false;
           room.touched = now();
