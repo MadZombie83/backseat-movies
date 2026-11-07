@@ -1,0 +1,39 @@
+name: Verify passive millisecond timing telemetry
+
+on:
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/precision.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  telemetry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Test pure timing, sync and protocol logic
+        run: npm test
+      - name: Test browser with preinstalled Chrome
+        run: |
+          npm install --no-save playwright
+          BROWSER="$(command -v google-chrome || command -v chromium)"
+          echo "CHROME_PATH=$BROWSER" >> "$GITHUB_ENV"
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            timeout 120s sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Run unchanged video-player regression
+        timeout-minutes: 4
+        run: node tests/browser.mjs
