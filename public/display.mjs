@@ -1,9 +1,10 @@
 export function formatMovieTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--";
-  const total = Math.floor(seconds);
+  if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--.---";
+  const totalMs = Math.floor(seconds * 1000);
+  const total = Math.floor(totalMs / 1000);
   return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
     .map((n) => String(n).padStart(2, "0"))
-    .join(":");
+    .join(":") + "." + String(totalMs % 1000).padStart(3, "0");
 }
 
 // Adapt the opted-in video fallback to the same release lifecycle as a native lock.
@@ -126,6 +127,11 @@ export function setupDisplayControls({
     "ended",
   ])
     video.addEventListener(event, updateClock);
+  // timeupdate is usually only 4–10 Hz. Sample the real fractional media
+  // position while visible rather than merely appending .000 to the seconds.
+  setInterval(() => {
+    if (!video.paused && doc.visibilityState === "visible") updateClock();
+  }, 60);
   updateClock();
   const messages = {
     active: "Screen wake lock is active while this session is prepared.",
