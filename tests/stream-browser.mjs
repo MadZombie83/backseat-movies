@@ -36,11 +36,26 @@ try {
     assert.equal(await page.locator("#file").inputValue(), "");
   }
   const [parent, child] = pages;
+  await parent.route("**/connect-info", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json",
+      body: JSON.stringify({ addresses: ["192.168.43.1"] }) }));
   // A previously chosen local file must never prevent the newly announced
   // companion-shared movie from becoming the source on this screen.
   await parent.locator("#file").setInputFiles(filename);
   await parent.locator("#create").click();
   await parent.waitForFunction(() => document.querySelector("#code").value.length === 6);
+  // User experience: a room is scannable offline and setup collapses
+  // without keeping an oversized form pinned over a small device screen.
+  await parent.waitForFunction(() =>
+    !!document.querySelector("#joinQr svg") &&
+    document.querySelector("#inviteLink").value.includes("?join="));
+  assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), false);
+  assert.match(await parent.locator("#inviteLink").inputValue(),
+    /^http:\/\/192\.168\.43\.1:\d+\/\?join=\d{6}$/);
+  await parent.locator("#connectionDetails summary").click();
+  assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), true);
+  await parent.locator("#connectionDetails summary").click();
+  assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), false);
   await parent.waitForFunction(() => {
     const v = document.querySelector("video");
     return v.readyState >= 1 && v.currentSrc.includes("/stream/") &&
@@ -57,8 +72,17 @@ try {
     document.querySelector("#bufferPlan").textContent.includes("60s managed cache"));
   assert.match(await parent.locator("#bufferPlan").textContent(), /60-second|60s managed cache/);
   await child.locator("#file").setInputFiles(filename);
-  await child.locator("#code").fill(await parent.locator("#code").inputValue());
-  await child.locator("#join").click();
+  // Scan-invite equivalent: QR/URL embeds the host address and room code.
+  const roomCode = await parent.locator("#code").inputValue();
+  await child.goto(`http://127.0.0.1:${app.server.address().port}/?join=${roomCode}`);
+  await child.waitForFunction(() =>
+    document.querySelector("#connectionDetails").open === false &&
+    document.querySelector("#code").value.length === 6);
+  assert.equal(new URL(child.url()).search, "");
+  await child.setViewportSize({ width: 390, height: 750 });
+  assert.equal(await child.evaluate(() =>
+    document.documentElement.scrollWidth <=
+      document.documentElement.clientWidth + 1), true);
   await child.waitForFunction(() => {
     const v = document.querySelector("video");
     return v.readyState >= 1 && v.currentSrc.includes("/stream/") &&
