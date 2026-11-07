@@ -20,8 +20,11 @@ export function summarizeClockSamples(samples, nowMs) {
   );
   if (!valid.length) return null;
   // Choose low-RTT samples, reducing but not eliminating asymmetric routing.
-  const nearest = [...valid].sort((a, b) => a.rtt - b.rtt).slice(0, 5);
-  const best = nearest[0];
+  const ranked = [...valid].sort((a, b) => a.rtt - b.rtt);
+  const best = ranked[0];
+  const nearest = ranked.filter((x) =>
+    x.rtt <= Math.max(best.rtt * 2, best.rtt + 3)
+  ).slice(0, 5);
   const bestOffsets = nearest.map((s) => s.offset);
   const medianOffset = percentile(bestOffsets, 0.5);
   const spread = Math.max(...bestOffsets) - Math.min(...bestOffsets);
