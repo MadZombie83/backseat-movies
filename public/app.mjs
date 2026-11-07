@@ -113,12 +113,19 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      const previousSharedUrl = sharedMovie?.url || null;
       sharedMovie = m.sharedMovie || null;
       $("useShared").hidden = !sharedMovie;
       $("sharedStatus").textContent = sharedMovie
         ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
         : "No movie shared by this companion; choose a local file.";
-      if (sharedMovie && !media && !$("file").files.length) useSharedMovie();
+      // A real companion-shared movie is the default source on every screen,
+      // even if a local file was selected in a previous session. A user may
+      // explicitly pick a local fallback AFTER joining.
+      if (sharedMovie && (!sharedMode ||
+          previousSharedUrl !== sharedMovie.url || !v.currentSrc)) {
+        useSharedMovie();
+      }
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
@@ -303,30 +310,52 @@ $("file").onchange = () => {
   v.src = objectURL;
   $("media").textContent = f.name + " · " + f.size + " bytes";
 };
-v.onloadedmetadata = () => {
+function acceptVideoMetadata() {
   const file = $("file").files[0];
   const size = sharedMode ? sharedMovie?.size : file?.size;
-  if (!Number.isSafeInteger(size) || !Number.isFinite(v.duration)) return;
+  if (!Number.isSafeInteger(size) || !Number.isFinite(v.duration) ||
+      v.duration <= 0) return;
+  // Some browsers fire loadedmetadata with unknown duration and only learn
+  // the duration from the MP4 index later; accept durationchange as well.
   media = { size, duration: v.duration };
-  $("media").textContent += ` · ${v.duration.toFixed(1)} seconds`;
-};
+  $("media").textContent =
+    `${sharedMode ? "Streaming: " : ""}${sharedMode ? sharedMovie.name : file?.name || "Movie"} · ${size} bytes · ${v.duration.toFixed(1)} seconds`;
+  if (sharedMode) {
+    $("sharedStatus").textContent =
+      `Shared movie decoded: ${sharedMovie.name}. Tap Prepare on this screen.`;
+    status("Shared video metadata loaded. Prepare this screen to join playback.");
+  }
+}
+v.addEventListener("loadedmetadata", acceptVideoMetadata);
+v.addEventListener("durationchange", acceptVideoMetadata);
 v.onerror = () => {
   prepared = false;
   playbackAuthorized = false;
   media = null;
   ready();
-  status(
-    sharedMode
-      ? "Shared video could not load. Check the companion movie path, network connection, and MP4/H.264/AAC compatibility."
-      : "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
-  );
+  const code = v.error?.code;
+  const description = code === 2 ? "network error reading movie bytes" :
+    code === 3 ? "video/audio decoding error" :
+    code === 4 ? "video format or codec not supported" :
+    "unknown media error";
+  status(sharedMode
+    ? `Shared movie announced but playback failed: ${description} (code ${code || "?"}). Try another MP4 with H.264/AAC, or remux this movie with FFmpeg faststart on the laptop.`
+    : `This browser cannot play this file: ${description}.`);
 };
 $("prepare").onclick = async () => {
   if (state?.playing && prepared)
     return status(
       "This screen is already playing. Use the parent controls to pause.",
     );
-  if (!media) return status("Select a playable movie first.");
+  if (!media) {
+    if (sharedMovie && !sharedMode) {
+      useSharedMovie();
+      return status("Switching to the companion's shared movie. Preparing once the video metadata loads.");
+    }
+    return status(sharedMode
+      ? `Shared movie is announced, but the video has not loaded: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. Check the movie format or try a faststart MP4.`
+      : "Select a playable movie first.");
+  }
   try {
     await v.play();
     v.pause();
