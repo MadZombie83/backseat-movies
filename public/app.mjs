@@ -1,4 +1,5 @@
 import { setupDisplayControls, formatMovieTime } from "./display.mjs";
+import { shouldSeekWhenPaused, calibratedDeviationMs } from "./pause-recovery.mjs";
 import {
   bufferedSecondsAhead, hasStartupBuffer, makePlaybackTelemetry,
   projectPeerTelemetry, STREAM_CACHE_TARGET_SECONDS,
@@ -158,7 +159,13 @@ function connect(create = false) {
         if (!state.playing) {
           v.pause();
           v.playbackRate = 1;
-          if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
+          if (media) {
+            const desired = Math.min(localTarget(), v.duration || 0);
+            if (shouldSeekWhenPaused({
+              reason: state.reason, actualSeconds: v.currentTime,
+              targetSeconds: desired,
+            })) v.currentTime = desired;
+          }
         } else schedulePlay();
         // A seek outside cached media invalidates the previous preparation.
         // The new range needs time to download before the parent restarts.
@@ -497,10 +504,15 @@ function renderPeerPositions() {
     const age = projected ? `${Math.round(projected.ageMs)}ms old` : "not reporting";
     const position = projected
       ? formatMovieTime(projected.positionMs / 1000) : "--:--:--.---";
+    const calibrationMs = p.playback?.timingDelayMs ?? 0;
     const relative = projected && roomMs !== null
-      ? projected.positionMs - roomMs : null;
+      ? calibratedDeviationMs({
+          roomPositionMs: roomMs,
+          playbackPositionMs: projected.positionMs,
+          timingDelayMs: calibrationMs,
+        }) : null;
     const deviation = relative === null ? ""
-      : ` · ${relative >= 0 ? "+" : ""}${Math.round(relative)}ms vs room`;
+      : ` · ${relative >= 0 ? "+" : ""}${relative}ms vs calibrated target (cal ${calibrationMs}ms)`;
     const statusText = !p.online ? "offline" :
       !projected ? "waiting/stale" : projected.buffering ? "buffering" :
       projected.paused ? "paused" : "playing";
