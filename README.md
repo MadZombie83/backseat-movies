@@ -111,3 +111,20 @@ node tests/browser.mjs
 Use on a trusted private LAN only. Session codes are convenience pairing, not strong authentication; anyone who knows a code can join. HTTP does not encrypt tokens. Parent privileges use a random resume token. There is an Origin check, message size/rate limit and no media upload endpoint. No persistence: restarting the companion clears all sessions. Sessions expire after two hours of inactivity. A disconnected child retains its seat for a minute; parent identity is retained until expiry, and there is no automatic parent transfer. Need a fresh parent? Start a new session.
 
 No native app, auto-discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, Plex, protected streaming, or DRM bypass is implemented. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).
+
+## Share Movie and Controller Only (draft PR; unmerged)
+
+The network host, movie source, room controller, and movie playback screen are independent jobs.
+
+- **Desktop (Kubuntu/Windows):** the parent or any desktop host opens **Share Movie** in the player or in the Backseat Movies menu. A *native Electron dialog* selects a local movie. The companion then serves its byte ranges over the private network and tells all joined players to load it. No `BACKSEAT_SHARED_MOVIE` command is needed for the native picker.
+- **Android/Fire OS:** **Share Movie** opens Android's system `ACTION_OPEN_DOCUMENT` video picker. The foreground app starts a local HTTP byte-range service on a dynamically assigned port, using a random 256-bit URL token. It accesses only the user-approved SAF content URI. The app announces the URL to the room coordinator; a parent approves offers from another device. Existing playback screens automatically reload the approved source. The movie remains only on the source device.
+- **Controller Only:** toggle it before creating/joining a session or during a paused room. This device does not decode the movie and does not need any buffer or Prepare. The room parent can still issue Play/Pause/Seek; only active playback screens participate in readiness checks. The first milestone permits a parent controller plus up to four playback screens.
+- **Example:** Galaxy hosts the Wi-Fi *and* the movie, Kubuntu runs the session coordinator in Controller Only, and Fire HD 10 plays the remote stream. It also works with Fire supplying the movie and Galaxy supplying Wi-Fi, assuming the hotspot permits client-to-client HTTP traffic.
+
+**Limits that must be tested on real devices:**
+
+1. Android and Fire can *serve movie bytes*, but do **not** yet host the synchronization coordinator. The desktop companion is still required to create the room in this preview. Android-only room hosting is the next separate milestone.
+2. Movie hosting remains **foreground only**. Background restrictions, hotspot client isolation, SAF document-provider seek support, and Fire OS WebView codec compatibility can prevent delivery; there is no guarantee all hardware combinations work.
+3. The parent approves movies from non-parent sources; Android announces only a tokenized HTTP URL at a private IPv4 address, not its file path or the user's file contents.
+4. Native video buffering and physical speaker/display accuracy are not guaranteed at 60s or 5ms; actual browser/OS behavior is measured using telemetry.
+
