@@ -17,7 +17,10 @@ test("playable buffered span gates streamed start, including near movie end", ()
   assert.equal(STREAM_START_BUFFER_SECONDS, 5);
   assert.equal(bufferedSecondsAhead(ranges([[0, 4], [5, 10]]), 0), 4);
   assert.equal(bufferedSecondsAhead(ranges([[0, 4], [5, 10]]), 4.5), 0);
-  assert.equal(bufferedSecondsAhead(ranges([[0.02, 8.01]]), 0), 8.01);
+  assert.equal(bufferedSecondsAhead(ranges([[0.02, 8.01]]), 0), 7.99);
+  assert.equal(bufferedSecondsAhead(ranges([[0.18, 8.01]]), 0), 7.83);
+  assert.equal(bufferedSecondsAhead(ranges([[0.5, 8.01]]), 0), 0);
+  assert.equal(bufferedSecondsAhead(ranges([[0, 4.2], [5, 10]]), 4.5), 0);
   assert.equal(hasStartupBuffer(ranges([[0, 4.2]]), 0, 45, 4), false);
   assert.equal(hasStartupBuffer(ranges([[0, 6]]), 0, 45, 4), true);
   assert.equal(hasStartupBuffer(ranges([[0, 6]]), 0, 45, 2), false);
