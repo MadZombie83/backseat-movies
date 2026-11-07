@@ -27,6 +27,26 @@ const assets = new Map(
     readFileSync(fileURLToPath(new URL("../public/" + f, import.meta.url))),
   ]),
 );
+// Native Android hosts only offer local, random-token byte-range URLs.
+// Strictly limit destinations to RFC1918 IPv4 addresses on private Wi-Fi.
+export function validateMobileOffer(movie) {
+  if (!movie || typeof movie !== "object" ||
+      typeof movie.name !== "string" || movie.name.length < 1 ||
+      movie.name.length > 180 || !Number.isSafeInteger(movie.size) ||
+      movie.size < 1 || typeof movie.url !== "string") return null;
+  try {
+    const url = new URL(movie.url);
+    const parts = url.hostname.split(".").map(Number);
+    if (url.protocol !== "http:" || parts.length !== 4 ||
+        parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255) ||
+        !(parts[0] === 10 || parts[0] === 192 && parts[1] === 168 ||
+          parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+        !/^\/stream\/[a-f0-9]{64}$/.test(url.pathname) || url.search || url.hash ||
+        url.username || url.password || !url.port || Number(url.port) < 1024)
+      return null;
+    return { name: movie.name, size: movie.size, url: url.href };
+  } catch { return null; }
+}
 const mime = {
   html: "text/html",
   mjs: "text/javascript",
@@ -40,7 +60,7 @@ export function createApp({
   sharedMoviePath = process.env.BACKSEAT_SHARED_MOVIE,
 } = {}) {
   const rooms = new Map();
-  const sharedMovie = openSharedMovie(sharedMoviePath);
+  let sharedMovie = openSharedMovie(sharedMoviePath);
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
     if (path.startsWith("/stream/")) {
@@ -90,14 +110,21 @@ export function createApp({
     if (ws?.readyState === WebSocket.OPEN)
       ws.send(JSON.stringify({ v: VERSION, ...msg }));
   };
-  const snapshot = (r) => ({
+  const movieFor = (r, member) => r.source?.movie ||
+    (sharedMovie ? {
+      url: `/stream/${r.code}/${member.streamToken}`,
+      name: sharedMovie.name, size: sharedMovie.size,
+    } : null);
+  const snapshot = (r, member) => ({
     type: "state",
     state: r.state,
+    sharedMovie: movieFor(r, member),
     players: [...r.members.values()].map((m) => ({
       id: m.id,
       name: m.name,
       online: !!m.ws,
       ready: m.ready,
+      role: m.role || "play",
       media: m.media,
       drift: m.drift,
       playback: m.ws?.readyState === WebSocket.OPEN ? (m.playback || null) : null,
@@ -108,7 +135,7 @@ export function createApp({
     code: r.code,
   });
   const broadcast = (r) => {
-    for (const m of r.members.values()) send(m.ws, snapshot(r));
+    for (const m of r.members.values()) send(m.ws, snapshot(r, m));
   };
   const pause = (r, reason) => {
     r.state = {
@@ -118,6 +145,35 @@ export function createApp({
       playing: false,
       reason,
     };
+  };
+  // Electron's privileged native picker can select a file without exposing
+  // arbitrary filesystem paths to LAN clients or renderer JavaScript.
+  const setSharedMovie = (path) => {
+    const next = openSharedMovie(path);
+    sharedMovie = next;
+    for (const room of rooms.values()) {
+      room.source = null;
+      pause(room, "Movie source changed; prepare playback screens again");
+      for (const m of room.members.values()) {
+        m.ready = m.role === "controller";
+        m.media = null;
+        m.playback = null;
+        m.bufferAheadMs = null;
+      }
+      broadcast(room);
+    }
+    return { name: next.name, size: next.size };
+  };
+  const activateOffer = (room, owner) => {
+    room.source = { movie: owner.offer, ownerId: owner.id };
+    pause(room, "New shared movie; prepare playback screens again");
+    for (const m of room.members.values()) {
+      m.ready = m.role === "controller";
+      m.media = null;
+      m.playback = null;
+      m.bufferAheadMs = null;
+    }
+    broadcast(room);
   };
   wss.on("connection", (ws, req) => {
     if (
@@ -160,6 +216,7 @@ export function createApp({
               code,
               members: new Map(),
               host: null,
+              source: null,
               state: {
                 seq: 0,
                 position: 0,
@@ -176,8 +233,9 @@ export function createApp({
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
           if (!member) {
-            if (room.members.size >= 4)
-              return fail("This session already has four players");
+            if (room.members.size >= 5 ||
+                [...room.members.values()].filter((p) => p.role !== "controller").length >= 4)
+              return fail("This session supports a parent controller plus up to four playback screens");
             member = {
               id: randomBytes(8).toString("hex"),
               token: randomBytes(24).toString("hex"),
@@ -185,6 +243,7 @@ export function createApp({
               streamToken: randomBytes(24).toString("hex"),
               name: String(m.name || "Screen").slice(0, 30),
               ready: false,
+              role: "play",
               media: null,
             };
             room.members.set(member.id, member);
@@ -202,19 +261,50 @@ export function createApp({
             id: member.id,
             token: member.token,
             code: room.code,
-            sharedMovie: sharedMovie
-              ? {
-                  url: `/stream/${room.code}/${member.streamToken}`,
-                  name: sharedMovie.name,
-                  size: sharedMovie.size,
-                }
-              : null,
+            sharedMovie: movieFor(room, member),
           });
           broadcast(room);
           return;
         }
         room.touched = now();
-        if (m.type === "ready") {
+        if (m.type === "role") {
+          if (!["play", "controller"].includes(m.role))
+            return fail("Invalid screen role");
+          if (m.role === "play" && member.role !== "play" &&
+              [...room.members.values()].filter((p) => p.role === "play").length >= 4)
+            return fail("This room already has four playback screens");
+          if (member.role !== m.role) {
+            member.role = m.role;
+            member.ready = m.role === "controller";
+            member.media = null;
+            member.bufferAheadMs = null;
+            member.playback = null;
+            pause(room, "Screen role changed; prepare active players again");
+            broadcast(room);
+          }
+        } else if (m.type === "offer-movie") {
+          const offer = validateMobileOffer(m.movie);
+          if (!offer) return fail("Invalid local movie source; choose a playable movie on the source device");
+          member.offer = offer;
+          if (member.id === room.host) activateOffer(room, member);
+          else send(room.members.get(room.host)?.ws, {
+            type: "movie-offer", from: member.id, name: offer.name, size: offer.size,
+            device: member.name,
+          });
+        } else if (m.type === "approve-movie") {
+          if (member.id !== room.host) return fail("Only the parent approves a movie from another device");
+          const owner = room.members.get(m.from);
+          if (!owner || !owner.ws || !owner.offer)
+            return fail("Movie source is no longer connected");
+          activateOffer(room, owner);
+        } else if (m.type === "ready") {
+          if (member.role === "controller") {
+            member.ready = true;
+            member.media = null;
+            member.streaming = false;
+            broadcast(room);
+            return;
+          }
           member.ready = m.ready === true;
           member.media =
             m.media &&
@@ -236,9 +326,10 @@ export function createApp({
                 requiredStartupSeconds(member.positionMs / 1000,
                   member.media.duration) * 1000))
             member.ready = false;
-          if (!member.ready) pause(room, "A screen is not ready");
+          if (!member.ready) pause(room, "A playback screen is not ready");
           broadcast(room);
         } else if (m.type === "buffer") {
+          if (member.role === "controller") return;
           member.ready = false;
           pause(
             room,
@@ -283,11 +374,11 @@ export function createApp({
             !validPosition(m.position)
           )
             return fail("Invalid playback command");
-          const players = [...room.members.values()],
-            base = players[0].media;
+          const players = [...room.members.values()].filter((p) => p.role !== "controller"),
+            base = players[0]?.media;
           if (
             m.action === "play" &&
-            (!base ||
+            (players.length === 0 || !base ||
               players.some(
                 (p) =>
                   !p.ws ||
@@ -320,7 +411,7 @@ export function createApp({
     ws.on("close", () => {
       if (member && member.ws === ws) {
         member.ws = null;
-        member.ready = false;
+        member.ready = member.role === "controller";
         member.playback = null;
         member.bufferAheadMs = null;
         member.left = now();
@@ -366,7 +457,7 @@ export function createApp({
     clearInterval(telemetryTimer);
     wss.close();
   });
-  return { server, wss, rooms };
+  return { server, wss, rooms, setSharedMovie };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createApp();
