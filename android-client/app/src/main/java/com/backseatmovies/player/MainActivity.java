@@ -1,5 +1,6 @@
 package com.backseatmovies.player;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.pm.PackageManager;
@@ -46,6 +47,7 @@ import java.net.URI;
  */
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
+    private static final int CAMERA_PERMISSION_REQUEST = 203;
     private static final int SHARE_MOVIE_REQUEST = 303;
     private static final String PREFS = "backseat-native";
     private static final String URL_KEY = "server-url";
@@ -69,6 +71,7 @@ public final class MainActivity extends Activity {
     private boolean setupExpanded = true;
     private boolean roomConnected;
     private boolean connectionFailed;
+    private boolean scannerPermissionPending;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -176,12 +179,7 @@ public final class MainActivity extends Activity {
         scan.setAllCaps(false);
         scan.setTextColor(getColor(R.color.brand_navy));
         scan.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
-        scan.setOnClickListener(v -> new IntentIntegrator(this)
-                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                .setPrompt("Scan the room QR on the parent screen")
-                .setBeepEnabled(false)
-                .setOrientationLocked(false)
-                .initiateScan());
+        scan.setOnClickListener(v -> requestCameraThenScan());
         connectionPanel.addView(scan);
 
         player = new WebView(this);
@@ -278,6 +276,38 @@ public final class MainActivity extends Activity {
             connectionPanel.setVisibility(expanded ? View.VISIBLE : View.GONE);
         if (toggleConnections != null)
             toggleConnections.setText(expanded ? "Hide settings" : "Connection");
+    }
+
+    private void requestCameraThenScan() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchScanner();
+            return;
+        }
+        scannerPermissionPending = true;
+        status.setText("Allow camera access to scan the room QR.");
+        setSetupExpanded(true);
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+    }
+
+    private void launchScanner() {
+        try {
+            new IntentIntegrator(this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setPrompt("Scan the room QR on the parent screen")
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false)
+                    .initiateScan();
+        } catch (ActivityNotFoundException error) {
+            status.setText("QR scanner is unavailable on this build. Enter the companion address manually.");
+            setSetupExpanded(true);
+        } catch (RuntimeException error) {
+            // Some Android builds reject the camera activity while permission or
+            // camera ownership is changing. Keep the app usable and offer the
+            // manual address path instead of taking the whole player down.
+            status.setText("Could not open the QR scanner (" + error.getClass().getSimpleName()
+                    + "). Enter the companion address manually or try again.");
+            setSetupExpanded(true);
+        }
     }
 
     private static String escapeWifiQr(String value) {
@@ -523,6 +553,15 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION_REQUEST && scannerPermissionPending) {
+            scannerPermissionPending = false;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                launchScanner();
+            } else {
+                status.setText("Camera access was denied. Enter the companion address manually, or allow Camera in Android settings and try again.");
+                setSetupExpanded(true);
+            }
+        }
         if (offlineConnections != null)
             offlineConnections.permissionsReturned(requestCode, grantResults);
     }
