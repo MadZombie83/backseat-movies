@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
-import { VERSION, validPosition, targetTime } from "../public/sync.mjs";
+import { VERSION, validPosition, targetTime, normalizeDelay } from "../public/sync.mjs";
 import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
 const assets = new Map(
   [
@@ -16,6 +16,7 @@ const assets = new Map(
     "sync.mjs",
     "rolling-cache.mjs",
     "playback-metrics.mjs",
+    "pause-recovery.mjs",
     "style.css",
     "sw.js",
     "manifest.webmanifest",
@@ -259,6 +260,8 @@ export function createApp({
           if (valid) {
             member.playback = {
               positionMs: m.positionMs, rate: m.rate, paused: m.paused,
+              timingDelayMs: Number.isFinite(m.timingDelayMs)
+                ? normalizeDelay(m.timingDelayMs) : 0,
               buffering: m.buffering, bufferedAheadMs: m.bufferedAheadMs,
               serverAtMs: now(),
               clockRttMs: Number.isFinite(m.clockRttMs) &&

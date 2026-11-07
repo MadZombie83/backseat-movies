@@ -115,6 +115,7 @@ test("room broadcasts each device's millisecond playback with server timestamps"
     type: "telemetry", positionMs: 1234567,
     rate: 1.005, paused: false, buffering: false,
     bufferedAheadMs: 52000, clockRttMs: 3.47, drift: 0.012,
+    timingDelayMs: -215,
   });
   const snapshot = await child.wait((m) =>
     m.type === "state" && m.players.some(
@@ -126,6 +127,7 @@ test("room broadcasts each device's millisecond playback with server timestamps"
   assert.equal(sample.bufferedAheadMs, 52000);
   assert.equal(sample.rate, 1.005);
   assert.equal(sample.clockRttMs, 3.5);
+  assert.equal(sample.timingDelayMs, -215);
   assert.ok(Number.isFinite(sample.serverAtMs));
   assert.equal(typeof sample.serverAtMs, "number");
 

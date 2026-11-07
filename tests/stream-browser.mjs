@@ -100,6 +100,28 @@ try {
   );
   assert.ok(Math.abs(resumed[0] - resumed[1]) < 0.5, JSON.stringify(resumed));
   assert.match(await child.locator("#bufferedAhead").textContent(), /Browser buffer: .*60s desired window/);
+
+  // Field-test regression: Fire HD 10 calibrated to -215 ms must be
+  // labelled relative to its own target, not erroneously "215ms ahead".
+  await child.locator("#timing").evaluate((input) => {
+    input.value = "-215";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await parent.waitForFunction(() =>
+    [...document.querySelectorAll("#peerPlayback li")].some((li) =>
+      li.textContent.includes("cal -215ms") &&
+      li.textContent.includes("vs calibrated target")),
+  );
+  await parent.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  await parent.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  await parent.waitForFunction(() =>
+    [...document.querySelectorAll("#peerPlayback li")].some((li) =>
+      li.textContent.includes("cal -215ms")),
+  );
   assert.deepEqual(errors, []);
   console.log("Shared movie source streams to both players; play, pause, seek, and sync pass", {
     first, resumed,
