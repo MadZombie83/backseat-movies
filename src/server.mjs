@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
@@ -14,6 +15,8 @@ const assets = new Map(
     "display.mjs",
     "vendor/NoSleep.min.js",
     "vendor/NoSleep.LICENSE.txt",
+    "vendor/qrcode.js",
+    "vendor/qrcode.LICENSE.txt",
     "sync.mjs",
     "rolling-cache.mjs",
     "playback-metrics.mjs",
@@ -63,6 +66,28 @@ export function createApp({
   let sharedMovie = openSharedMovie(sharedMoviePath);
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
+    if (path === "/connect-info") {
+      // LAN-only invite addresses: never embed localhost, public or VPN IPs
+      // in a room QR. Native hosts still require the same room code.
+      const addresses = new Set();
+      for (const iface of Object.values(networkInterfaces())) {
+        for (const item of iface || []) {
+          if (item.internal || item.family !== "IPv4") continue;
+          const n = item.address.split(".").map(Number);
+          const privateLan = n[0] === 10 ||
+            (n[0] === 172 && n[1] >= 16 && n[1] <= 31) ||
+            (n[0] === 192 && n[1] === 168);
+          if (privateLan) addresses.add(item.address);
+        }
+      }
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(JSON.stringify({ addresses: [...addresses].sort() }));
+      return;
+    }
     if (path.startsWith("/stream/")) {
       const parts = path.split("/");
       const room = parts.length === 4 ? rooms.get(parts[2]) : null;
