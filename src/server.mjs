@@ -416,7 +416,16 @@ export function createApp({
         member.playback = null;
         member.bufferAheadMs = null;
         member.left = now();
-        pause(room, "A screen disconnected");
+        if (room.source?.ownerId === member.id) {
+          // Do not advertise an unreachable Android/Fire movie source.
+          room.source = null;
+          for (const m of room.members.values()) {
+            m.ready = m.role === "controller";
+            m.media = null;
+            m.playback = null;
+          }
+          pause(room, "Shared movie source disconnected; choose another source");
+        } else pause(room, "A screen disconnected");
         broadcast(room);
       }
     });
