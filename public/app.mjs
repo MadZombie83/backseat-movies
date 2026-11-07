@@ -3,7 +3,8 @@ import { shouldSeekWhenPaused, calibratedDeviationMs } from "./pause-recovery.mj
 import {
   bufferedSecondsAhead, hasStartupBuffer, makePlaybackTelemetry,
   projectPeerTelemetry, STREAM_CACHE_TARGET_SECONDS,
-  STREAM_START_BUFFER_SECONDS, TELEMETRY_INTERVAL_MS,
+  STREAM_START_BUFFER_SECONDS, STREAM_PREFERRED_BUFFER_SECONDS,
+  TELEMETRY_INTERVAL_MS,
 } from "./playback-metrics.mjs";
 import {
   VERSION,
@@ -372,7 +373,7 @@ $("prepare").onclick = async () => {
     ready();
     status(prepared
       ? "This screen is prepared. Parent can start when everyone is ready."
-      : "Playback authorized. Waiting for at least 5 seconds of browser-buffered video…");
+      : `Playback authorized. Waiting for at least ${STREAM_START_BUFFER_SECONDS}s playable video (prefer ${STREAM_PREFERRED_BUFFER_SECONDS}s if browser allows)…`);
   } catch (err) {
     status("Playback was blocked: " + err.message);
   } finally {
@@ -510,8 +511,8 @@ setInterval(() => {
     $("bufferedAhead").textContent =
       `Browser buffer: ${seconds.toFixed(1)}s ahead; 60s desired window (browser-controlled)`;
     $("bufferPlan").textContent = prepared
-      ? `Ready after ≥${STREAM_START_BUFFER_SECONDS}s playable video. Streaming toward a ${STREAM_CACHE_TARGET_SECONDS}s target; browser may buffer less or more.`
-      : `Preparing: ${seconds.toFixed(1)}s of ${STREAM_START_BUFFER_SECONDS}s required to start (or remaining movie length).`;
+      ? `Ready with ≥${STREAM_START_BUFFER_SECONDS}s playable video (${STREAM_PREFERRED_BUFFER_SECONDS}s preferred). Browser-controlled buffer: ${seconds.toFixed(1)}s; ${STREAM_CACHE_TARGET_SECONDS}s managed cache is not yet active.`
+      : `Preparing: ${seconds.toFixed(1)}s / ${STREAM_START_BUFFER_SECONDS}s minimum to start (${STREAM_PREFERRED_BUFFER_SECONDS}s preferred, if browser allows).`;
     if (playbackAuthorized && !prepared && connected)
       recoverReadiness();
   }
