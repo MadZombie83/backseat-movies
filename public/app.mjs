@@ -1,11 +1,4 @@
-import { setupDisplayControls, formatMovieTime } from "./display.mjs";
-import { shouldSeekWhenPaused, calibratedDeviationMs } from "./pause-recovery.mjs";
-import {
-  bufferedSecondsAhead, hasStartupBuffer, makePlaybackTelemetry,
-  projectPeerTelemetry, STREAM_CACHE_TARGET_SECONDS,
-  STREAM_START_BUFFER_SECONDS, STREAM_PREFERRED_BUFFER_SECONDS,
-  TELEMETRY_INTERVAL_MS,
-} from "./playback-metrics.mjs";
+import { setupDisplayControls } from "./display.mjs";
 import {
   VERSION,
   clockSample,
@@ -36,137 +29,8 @@ let ws,
   playTimer,
   lastPong = 0,
   peers = [],
-  rtc,
-  sharedMovie = null,
-  sharedMode = false,
-  nativeSharedMovie = null,
-  pendingMovieOffer = null;
-const controllerOnly = () => $("controllerOnly").checked;
-const requestedJoinCode = new URLSearchParams(location.search).get("join");
-if (requestedJoinCode && /^\d{6}$/.test(requestedJoinCode)) {
-  // An explicit invitation always takes priority over a previous room token.
-  creds = null;
-  try { sessionStorage.removeItem("pair"); } catch {}
-  $("code").value = requestedJoinCode;
-  history.replaceState(null, "", location.pathname);
-}
-let lanAddresses = [];
-let preferredLanAddress = "";
-let lastInviteUrl = "";
-function isPrivateLanIPv4(host) {
-  const parts = String(host).split(".").map(Number);
-  return parts.length === 4 &&
-    parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
-    (parts[0] === 10 ||
-      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-      (parts[0] === 192 && parts[1] === 168));
-}
-function normalizeInviteOrigin(value) {
-  try {
-    const url = new URL(String(value).trim());
-    if ((url.protocol !== "http:" && url.protocol !== "https:") ||
-        url.username || url.password || url.pathname !== "/" ||
-        url.search || url.hash) return null;
-    const host = url.hostname.toLowerCase();
-    const lanName = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.(?:local|lan)$/i.test(host);
-    return isPrivateLanIPv4(host) || lanName ? url.origin : null;
-  } catch { return null; }
-}
-async function loadLanAddresses() {
-  try {
-    const response = await fetch("/connect-info", { cache: "no-store" });
-    if (response.ok) {
-      const data = await response.json();
-      lanAddresses = Array.isArray(data.addresses) ? data.addresses : [];
-      preferredLanAddress = typeof data.preferred === "string" ? data.preferred : "";
-    }
-  } catch {}
-  const urls = [];
-  const add = (value) => {
-    const origin = normalizeInviteOrigin(value);
-    if (origin && !urls.includes(origin)) urls.push(origin);
-  };
-  const port = location.port || (location.protocol === "https:" ? "443" : "80");
-  if (preferredLanAddress) add(`${location.protocol}//${preferredLanAddress}:${port}`);
-  add(location.origin);
-  for (const ip of lanAddresses)
-    add(`${location.protocol}//${ip}:${port}`);
-  const choice = $("inviteAddress");
-  const previous = choice.value.trim();
-  $("inviteAddressChoices").replaceChildren(...urls.map((url) => {
-    const option = document.createElement("option");
-    option.value = url;
-    option.textContent = url === urls[0] ? `${url} (suggested)` : url;
-    return option;
-  }));
-  if (!previous || !normalizeInviteOrigin(previous)) choice.value = urls[0] || "";
-  else choice.value = previous;
-  renderInvite();
-}
-function renderInvite() {
-  const card = $("inviteCard");
-  const hasRoom = connected && creds?.code;
-  $("roomEmptyCard").hidden = Boolean(hasRoom);
-  $("roomGuestCard").hidden = !hasRoom || host === id;
-  $("roomCode").textContent = creds?.code || "------";
-  $("guestRoomCode").textContent = creds?.code || "------";
-  if (!hasRoom || host !== id) {
-    card.hidden = true;
-    return;
-  }
-  card.hidden = false;
-  const origin = normalizeInviteOrigin($("inviteAddress").value);
-  $("pairing").textContent = "Scan to join · Same Wi-Fi or hotspot";
-  if (!origin) {
-    $("joinQr").textContent = "Select a suggested address or enter this parent's private LAN address.";
-    $("inviteLink").value = "";
-    return;
-  }
-  const invite = `${origin}/?join=${encodeURIComponent(creds.code)}`;
-  if (invite === lastInviteUrl) return;
-  lastInviteUrl = invite;
-  $("inviteLink").value = invite;
-  $("joinQr").replaceChildren();
-  if (typeof window.qrcode === "function") {
-    const qr = window.qrcode(0, "M");
-    qr.addData(invite);
-    qr.make();
-    $("joinQr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
-  } else $("joinQr").textContent = invite;
-}
-const refreshInvite = () => { lastInviteUrl = ""; renderInvite(); };
-$("inviteAddress").onchange = refreshInvite;
-$("inviteAddress").oninput = refreshInvite;
-$("copyInvite").onclick = async () => {
-  const link = $("inviteLink").value;
-  if (!link) return status("No local network address found for an invite.");
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(link);
-    else {
-      $("inviteLink").focus();
-      $("inviteLink").select();
-      if (!document.execCommand("copy")) throw Error("Copy failed");
-    }
-    status("Local join link copied. Share it only with devices on your Wi-Fi.");
-  } catch { status("Select the join link and copy it manually."); }
-};
-$("copyCode").onclick = async () => {
-  const code = creds?.code || $("code").value;
-  if (!code) return status("Start a session before copying a room code.");
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
-    else throw Error("Copy unavailable");
-    status(`Room code ${code} copied. Share it only with your screens.`);
-  } catch { status(`Room code: ${code}`); }
-};
-$("joinCard").onclick = () => {
-  const details = $("connectionDetails");
-  details.open = true;
-  $("code").focus();
-  $("connectionSection").scrollIntoView({ behavior: "smooth", block: "center" });
-};
+  rtc;
 let timingDelayMs = 0;
-try { $("controllerOnly").checked = localStorage.getItem("backseatControllerOnly") === "true"; } catch {}
 try {
   timingDelayMs = normalizeDelay(
     Number(localStorage.getItem("backseatTimingDelayMs")),
@@ -188,25 +52,11 @@ const status = (t) => {
   $("status").textContent = t;
   log(t);
 };
-const nativeConnectionState = (state, detail = "") => {
-  try {
-    window.BackseatNative?.connectionState?.(state, String(detail).slice(0, 180));
-  } catch {}
-};
 const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
-const currentBufferedAheadMs = () =>
-  Math.round(bufferedSecondsAhead(v.buffered, v.currentTime) * 1000);
-const bufferedAt = (positionSeconds) =>
-  hasStartupBuffer(v.buffered, positionSeconds, v.duration, v.readyState);
 const ready = () => {
-  send({
-    type: "ready", ready: !controllerOnly() && prepared, media: controllerOnly() ? null : media,
-    streaming: !controllerOnly() && sharedMode,
-    bufferedAheadMs: currentBufferedAheadMs(),
-    positionMs: Math.round(v.currentTime * 1000),
-  });
+  send({ type: "ready", ready: prepared, media });
   display.refresh();
 };
 function save() {
@@ -224,7 +74,6 @@ function connect(create = false) {
   autoplayBlocked = false;
   clearTimeout(playTimer);
   v.pause();
-  nativeConnectionState("connecting", create ? "Starting a room" : "Joining a room");
   const socket = new WebSocket(
     `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
   );
@@ -237,7 +86,6 @@ function connect(create = false) {
       code: creds?.code || $("code").value,
       token: create ? undefined : creds?.token,
       name: $("name").value,
-      role: controllerOnly() ? "controller" : "play",
     });
     send({ type: "ping", t0: performance.now() });
   };
@@ -249,47 +97,6 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
-      nativeConnectionState("connected", `Room ${m.code}`);
-      // The server is authoritative on role during a token rejoin. Sync the
-      // checkbox before the shared-source block so a controller never tries
-      // to decode (and a playback screen is never excluded from readiness).
-      if (m.role && (m.role === "controller") !== controllerOnly()) {
-        $("controllerOnly").checked = m.role === "controller";
-        try {
-          localStorage.setItem(
-            "backseatControllerOnly",
-            String(m.role === "controller"),
-          );
-        } catch {}
-        if (m.role === "controller") {
-          v.pause();
-          v.removeAttribute("src");
-          v.load();
-          media = null;
-          prepared = false;
-          playbackAuthorized = false;
-          sharedMode = false;
-          $("media").textContent = "Controller only — no video loaded or playing";
-        }
-      }
-      const previousSharedUrl = sharedMovie?.url || null;
-      sharedMovie = m.sharedMovie || null;
-      $("useShared").hidden = !sharedMovie;
-      $("sharedStatus").textContent = sharedMovie
-        ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
-        : "No movie shared by this companion; choose a local file.";
-      // A real companion-shared movie is the default source on every screen,
-      // even if a local file was selected in a previous session. A user may
-      // explicitly pick a local fallback AFTER joining.
-      if (!controllerOnly() && sharedMovie && (!sharedMode ||
-          previousSharedUrl !== sharedMovie.url || !v.currentSrc)) {
-        useSharedMovie();
-      }
-      if (nativeSharedMovie) send({ type: "offer-movie", movie: nativeSharedMovie });
-      $("connectionDetails").open = false;
-      $("connectionPill").textContent = `Connected · ${m.code}`;
-      $("connectionSection").classList.add("isConnected");
-      void loadLanAddresses();
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
@@ -299,13 +106,9 @@ function connect(create = false) {
     if (m.type === "error") {
       status(m.message);
       if (!connected) {
-        nativeConnectionState("error", m.message);
         creds = null;
         sessionStorage.removeItem("pair");
         socket.close();
-        // Never strand the user on a room panel with no way to try again.
-        $("connectionDetails").open = true;
-        $("connectionDetails").scrollIntoView({ block: "center" });
       }
     }
     if (m.type === "pong") {
@@ -314,95 +117,16 @@ function connect(create = false) {
       samples = samples.slice(-20);
       offset = bestClock(samples).offset;
     }
-    if (m.type === "movie-offer") {
-      if (host === id) {
-        pendingMovieOffer = m;
-        $("approveMovie").hidden = false;
-        $("approveMovie").textContent = `Approve ${m.device}'s movie: ${m.name}`;
-        status(`${m.device} offered ${m.name}. Approve to stream to room.`);
-      }
-    }
     if (m.type === "state") {
-      const nextSource = m.sharedMovie || null;
-      const sourceChanged = nextSource?.url !== sharedMovie?.url ||
-        nextSource?.name !== sharedMovie?.name ||
-        nextSource?.size !== sharedMovie?.size;
-      if (sourceChanged) {
-        sharedMovie = nextSource;
-        $("useShared").hidden = !sharedMovie;
-        $("sharedStatus").textContent = sharedMovie
-          ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
-          : "No movie shared yet. Select Share Movie on a source device.";
-        if (!sharedMovie && sharedMode) {
-          // The source disconnected or stopped sharing. Drop the dead stream
-          // instead of leaving a prepared screen pointed at an unreachable URL.
-          clearTimeout(playTimer);
-          v.pause();
-          v.removeAttribute("src");
-          v.load();
-          sharedMode = false;
-          media = null;
-          prepared = false;
-          playbackAuthorized = false;
-          $("bufferedAhead").hidden = true;
-          $("bufferPlan").hidden = true;
-          $("media").textContent = "No movie loaded";
-          ready();
-        } else if (!controllerOnly() && sharedMovie) useSharedMovie();
-      }
       host = m.host;
       peers = m.players;
-      renderInvite();
       for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
         $(b).disabled = host !== id;
       for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
-      $("deviceCount").textContent = m.players.length;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
-          const isParent = p.id === host;
-          const isController = p.role === "controller";
-          const isOffline = !p.online;
-          li.className = `deviceCard${isParent ? " isParent" : ""}${isController ? " isController" : ""}${isOffline ? " isOffline" : ""}`;
-
-          const icon = document.createElement("span");
-          icon.className = "deviceIcon";
-          icon.innerHTML = `<svg class="icon"><use href="#${isController ? "i-gamepad" : isParent ? "i-laptop" : "i-tablet"}"></use></svg>`;
-
-          const name = document.createElement("span");
-          name.className = "deviceName";
-          name.textContent = `${p.name}${isParent ? " Parent" : ""}`;
-
-          const detailBits = [];
-          if (isParent) detailBits.push("parent");
-          if (isController) detailBits.push("controller only");
-          else if (isOffline) detailBits.push("disconnected");
-          else if (p.ready) detailBits.push("prepared");
-          else detailBits.push("needs preparation");
-          if (p.drift != null) detailBits.push(`${p.drift} ms drift`);
-          const detail = document.createElement("span");
-          detail.className = "deviceDetail";
-          detail.textContent = " · " + detailBits.join(" · ");
-
-          li.dataset.status = isOffline ? "Offline" : isController ? "Controller" : p.ready ? "Ready" : "Needs prep";
-          if (!isOffline && !isController && !p.ready) li.classList.add("statusNeedsPrep");
-          if (isOffline) li.classList.add("statusOffline");
-          if (isController) li.classList.add("statusController");
-          li.setAttribute("aria-label", `${p.name} · ${detailBits.join(" · ")}`);
-
-          li.append(icon, name, detail);
-          if (host === id && isOffline && p.id !== host) {
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.className = "deviceRemove";
-            remove.textContent = "Remove offline screen";
-            remove.title = `Remove disconnected ${p.name} from this session so the remaining screens can resume`;
-            remove.onclick = () => {
-              if (!window.confirm(`Remove disconnected ${p.name}? They can join again with the room code.`)) return;
-              send({ type: "remove-offline", to: p.id });
-            };
-            li.append(remove);
-          }
+          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
           return li;
         }),
       );
@@ -410,27 +134,11 @@ function connect(create = false) {
         seq = m.state.seq;
         state = m.state;
         clearTimeout(playTimer);
-        if (controllerOnly()) {
-          v.pause();
-        } else if (!state.playing) {
+        if (!state.playing) {
           v.pause();
           v.playbackRate = 1;
-          if (media) {
-            const desired = Math.min(localTarget(), v.duration || 0);
-            if (shouldSeekWhenPaused({
-              reason: state.reason, actualSeconds: v.currentTime,
-              targetSeconds: desired,
-            })) v.currentTime = desired;
-          }
+          if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
         } else schedulePlay();
-        // A seek outside cached media invalidates the previous preparation.
-        // The new range needs time to download before the parent restarts.
-        if (!controllerOnly() && sharedMode && media && state.reason === "seek" &&
-            !bufferedAt(localTarget())) {
-          prepared = false;
-          ready();
-          status("Seeking shared movie. Buffering the new position…");
-        }
         display.refresh();
         status(
           autoplayBlocked
@@ -450,35 +158,24 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
-    nativeConnectionState("disconnected", creds ? "Room connection lost; reconnecting" : "Room connection lost");
-    $("connectionPill").textContent = creds ? "Reconnecting" : "Not connected";
-    if (!creds) $("connectionDetails").open = true;
-    renderInvite();
     display.refresh();
     prepared = false;
     playbackAuthorized = false;
     clearTimeout(playTimer);
     v.pause();
-    if (creds) {
-      status("Connection lost. Everyone pauses. Reconnecting…");
+    status("Connection lost. Everyone pauses. Reconnecting…");
+    if (creds)
       setTimeout(() => {
         if (ws === socket) connect();
       }, 2000);
-    } else if (!/Cannot reach|invalid|denied|code|room/i.test($("status").textContent)) {
-      status("Not connected. Start a room or join with the six-digit code.");
-    }
   };
-  socket.onerror = () => {
-    if (ws !== socket) return;
-    nativeConnectionState("error", "Cannot reach companion");
+  socket.onerror = () =>
     status(
       "Cannot reach companion. Check address, firewall, and hotspot isolation.",
     );
-  };
 }
 function schedulePlay() {
   clearTimeout(playTimer);
-  if (controllerOnly()) return;
   if (media && localStartAt() > performance.now() + offset)
     alignPosition(localTarget());
   playTimer = setTimeout(
@@ -491,7 +188,6 @@ function alignPosition(position) {
   if (Math.abs(v.currentTime - target) > 0.08) v.currentTime = target;
 }
 async function applyPlay() {
-  if (controllerOnly()) return;
   if (!media || !prepared) {
     send({ type: "buffer" });
     return;
@@ -531,41 +227,7 @@ async function applyPlay() {
     }
   }
 }
-function useSharedMovie() {
-  if (controllerOnly()) return status("Controller-only mode: this device does not decode or play the movie.");
-  if (!sharedMovie || !connected) {
-    status("Connect to a companion sharing a movie first.");
-    return;
-  }
-  if (location.protocol === "https:" && sharedMovie.url.startsWith("http:")) {
-    prepared = false;
-    ready();
-    return status(
-      "This movie source is plain HTTP and cannot load on an HTTPS page. Use the companion's HTTP address or enable TLS on the source device.",
-    );
-  }
-  prepared = false;
-  playbackAuthorized = false;
-  autoplayBlocked = false;
-  media = null;
-  ready();
-  v.pause();
-  if (objectURL) URL.revokeObjectURL(objectURL);
-  objectURL = null;
-  $("file").value = "";
-  sharedMode = true;
-  v.src = sharedMovie.url;
-  v.load();
-  $("media").textContent = `Streaming: ${sharedMovie.name} · ${sharedMovie.size} bytes · awaiting playable metadata`;
-  $("bufferedAhead").hidden = false;
-  $("bufferPlan").hidden = false;
-  status("Movie connected. Buffering begins immediately; tap Prepare to authorize playback.");
-}
-$("useShared").onclick = useSharedMovie;
 $("file").onchange = () => {
-  sharedMode = false;
-  $("bufferedAhead").hidden = true;
-  $("bufferPlan").hidden = true;
   prepared = false;
   playbackAuthorized = false;
   autoplayBlocked = false;
@@ -579,132 +241,37 @@ $("file").onchange = () => {
   v.src = objectURL;
   $("media").textContent = f.name + " · " + f.size + " bytes";
 };
-function acceptVideoMetadata() {
-  const file = $("file").files[0];
-  const size = sharedMode ? sharedMovie?.size : file?.size;
-  if (!Number.isSafeInteger(size) || !Number.isFinite(v.duration) ||
-      v.duration <= 0) return;
-  // Some browsers fire loadedmetadata with unknown duration and only learn
-  // the duration from the MP4 index later; accept durationchange as well.
-  media = { size, duration: v.duration };
-  $("media").textContent =
-    `${sharedMode ? "Streaming: " : ""}${sharedMode ? sharedMovie.name : file?.name || "Movie"} · ${size} bytes · ${v.duration.toFixed(1)} seconds`;
-  if (sharedMode) {
-    $("sharedStatus").textContent =
-      `Shared movie decoded: ${sharedMovie.name}. Tap Prepare on this screen.`;
-    status("Shared video metadata loaded. Prepare this screen to join playback.");
-  }
-}
-v.addEventListener("loadedmetadata", acceptVideoMetadata);
-v.addEventListener("durationchange", acceptVideoMetadata);
+v.onloadedmetadata = () => {
+  const f = $("file").files[0];
+  media = { size: f.size, duration: v.duration };
+  $("media").textContent += ` · ${v.duration.toFixed(1)} seconds`;
+};
 v.onerror = () => {
   prepared = false;
   playbackAuthorized = false;
   media = null;
   ready();
-  const code = v.error?.code;
-  const description = code === 2 ? "network error reading movie bytes" :
-    code === 3 ? "video/audio decoding error" :
-    code === 4 ? "video format or codec not supported" :
-    "unknown media error";
-  status(sharedMode
-    ? `Shared movie announced but playback failed: ${description} (code ${code || "?"}). Try another MP4 with H.264/AAC, or remux this movie with FFmpeg faststart on the laptop.`
-    : `This browser cannot play this file: ${description}.`);
+  status(
+    "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
+  );
 };
 $("prepare").onclick = async () => {
-  if (controllerOnly()) return status("Controller only: no video preparation is needed. Parent playback controls remain available.");
   if (state?.playing && prepared)
     return status(
       "This screen is already playing. Use the parent controls to pause.",
     );
-  if (!media) {
-    if (sharedMovie && !sharedMode) {
-      useSharedMovie();
-      return status("Switching to the companion's shared movie. Preparing once the video metadata loads.");
-    }
-    return status(sharedMode
-      ? `Shared movie is announced, but the video has not loaded: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. Check the movie format or try a faststart MP4.`
-      : "Select a playable movie first.");
-  }
-  status("Preparing playback permission and shared movie buffer…");
-  let pending = true;
-  const watchdog = setTimeout(() => {
-    if (pending) status(
-      `Video is still waiting for playable data (readyState=${v.readyState}, networkState=${v.networkState}). This may be a codec or MP4 file-layout issue.`,
-    );
-  }, 7000);
+  if (!media) return status("Select a playable movie first.");
   try {
     await v.play();
     v.pause();
+    prepared = true;
     playbackAuthorized = true;
     autoplayBlocked = false;
-    prepared = !sharedMode || bufferedAt(v.currentTime);
     ready();
-    status(prepared
-      ? "This screen is prepared. Parent can start when everyone is ready."
-      : `Playback authorized. Waiting for at least ${STREAM_START_BUFFER_SECONDS}s playable video (prefer ${STREAM_PREFERRED_BUFFER_SECONDS}s if browser allows)…`);
+    status("This screen is prepared. Parent can start when everyone is ready.");
   } catch (err) {
     status("Playback was blocked: " + err.message);
-  } finally {
-    pending = false;
-    clearTimeout(watchdog);
   }
-};
-// Sharing is native on installed platforms. The web player never receives
-// filesystem access: Android picks an SAF URI and serves it locally; Electron
-// picks an on-disk movie via a privileged, origin-checked IPC handler.
-function announceNativeSource(movie) {
-  if (!movie || typeof movie.name !== "string" || typeof movie.url !== "string" ||
-      !Number.isSafeInteger(movie.size)) return;
-  nativeSharedMovie = { url: movie.url, name: movie.name, size: movie.size };
-  status(`Sharing ${movie.name} from this device. ${connected ? "Offering it to the room…" : "Join a session to offer it."}`);
-  if (connected) send({ type: "offer-movie", movie: nativeSharedMovie });
-}
-window.backseatReceiveNativeShare = announceNativeSource;
-$("shareMovie").onclick = async () => {
-  if (window.backseatDesktop?.shareMovie) {
-    try {
-      const movie = await window.backseatDesktop.shareMovie();
-      if (movie) {
-        status(`Companion sharing ${movie.name}. All playback screens should load the stream.`);
-      }
-    } catch (err) { status("Sharing failed: " + err.message); }
-  } else if (window.BackseatNative?.pickMovie) {
-    window.BackseatNative.pickMovie();
-    status("Choose a movie on this device. The parent may need to approve its source.");
-  } else {
-    status("Movie hosting requires the installed Android/Fire or Linux/Windows app. Web-only clients can play a shared movie but cannot open a local streaming socket.");
-  }
-};
-$("approveMovie").onclick = () => {
-  if (!pendingMovieOffer || host !== id) return;
-  send({ type: "approve-movie", from: pendingMovieOffer.from });
-  $("approveMovie").hidden = true;
-  status(`Approving ${pendingMovieOffer.name} from ${pendingMovieOffer.device}…`);
-  pendingMovieOffer = null;
-};
-$("controllerOnly").onchange = () => {
-  document.body.classList.toggle("controllerMode", controllerOnly());
-  const role = controllerOnly() ? "controller" : "play";
-  try { localStorage.setItem("backseatControllerOnly", String(controllerOnly())); } catch {}
-  clearTimeout(playTimer);
-  v.pause();
-  prepared = false;
-  playbackAuthorized = false;
-  media = null;
-  if (controllerOnly()) {
-    v.removeAttribute("src");
-    v.load();
-    $("media").textContent = "Controller only — no video loaded or playing";
-    $("bufferedAhead").hidden = true;
-    $("bufferPlan").hidden = true;
-    status("Controller-only mode enabled. This screen won't block movie readiness.");
-  } else {
-    status("Playback mode enabled. Preparing a shared movie if one is available.");
-  }
-  if (connected) send({ type: "role", role });
-  if (!controllerOnly() && sharedMovie && connected) useSharedMovie();
-  ready();
 };
 $("create").onclick = () => {
   creds = null;
@@ -714,9 +281,6 @@ $("join").onclick = () => {
   creds = { code: $("code").value };
   connect();
 };
-$("connectionDetails").addEventListener("toggle", () => {
-  if ($("connectionDetails").open) $("code").focus();
-});
 for (const action of ["play", "pause", "seek"])
   $(action).onclick = () =>
     send({
@@ -737,10 +301,8 @@ function renderTiming() {
     timingDelayMs === 0
       ? "No timing adjustment"
       : `${Math.abs(timingDelayMs)} ms ${timingDelayMs > 0 ? "later" : "earlier"}`;
-  $("fsTimingValue").textContent = `${timingDelayMs > 0 ? "+" : ""}${timingDelayMs} ms`;
 }
 function setTiming(value) {
-  if (controllerOnly()) return status("Controller-only screens do not need video timing calibration.");
   timingDelayMs = normalizeDelay(value);
   try {
     localStorage.setItem("backseatTimingDelayMs", String(timingDelayMs));
@@ -758,10 +320,7 @@ $("timing").oninput = () => setTiming(Number($("timing").value));
 $("earlier").onclick = () => setTiming(timingDelayMs - 5);
 $("later").onclick = () => setTiming(timingDelayMs + 5);
 $("timingReset").onclick = () => setTiming(0);
-$("fsEarlier").onclick = () => setTiming(timingDelayMs - 5);
-$("fsLater").onclick = () => setTiming(timingDelayMs + 5);
 renderTiming();
-document.body.classList.toggle("controllerMode", controllerOnly());
 $("volume").oninput = () => {
   v.volume = Number($("volume").value);
 };
@@ -799,8 +358,7 @@ function recoverReadiness() {
     playbackAuthorized &&
     media &&
     connected &&
-    v.readyState >= 3 &&
-    (!sharedMode || bufferedAt(v.currentTime))
+    v.readyState >= 3
   ) {
     prepared = true;
     ready();
@@ -827,93 +385,15 @@ setInterval(() => {
     }
     send({ type: "ping", t0: performance.now() });
   }
-}, 1000);
-
-// Send position samples 4×/sec, and continuously verify that Prepare has
-// enough actual browser-buffered media. Avoid falsely calling a 60s target a
-// guaranteed managed cache: <video> controls its own buffering policy.
-setInterval(() => {
-  if (!controllerOnly() && sharedMode && !media) {
-    $("bufferPlan").textContent = `Waiting for video metadata from companion: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. If this persists, the movie may require MP4 faststart remuxing or H.264/AAC conversion.`;
-  }
-  if (!controllerOnly() && sharedMode && media) {
-    const seconds = bufferedSecondsAhead(v.buffered, v.currentTime);
-    $("bufferedAhead").textContent =
-      `Browser buffer: ${seconds.toFixed(1)}s ahead; 60s desired window (browser-controlled)`;
-    $("bufferPlan").textContent = prepared
-      ? `Ready with ≥${STREAM_START_BUFFER_SECONDS}s playable video (${STREAM_PREFERRED_BUFFER_SECONDS}s preferred). Browser-controlled buffer: ${seconds.toFixed(1)}s; ${STREAM_CACHE_TARGET_SECONDS}s managed cache is not yet active.`
-      : `Preparing: ${seconds.toFixed(1)}s / ${STREAM_START_BUFFER_SECONDS}s minimum to start (${STREAM_PREFERRED_BUFFER_SECONDS}s preferred, if browser allows).`;
-    if (playbackAuthorized && !prepared && connected)
-      recoverReadiness();
-  }
-  if (!controllerOnly() && connected && media && state && ws?.readyState === 1) {
-    const metrics = makePlaybackTelemetry({
-      positionSeconds: v.currentTime,
-      durationSeconds: v.duration,
-      rate: v.playbackRate,
-      paused: v.paused,
-      seeking: v.seeking,
-      readyState: v.readyState,
-      buffered: v.buffered,
-      timingDelayMs,
-      clockRttMs: bestClock(samples)?.rtt ?? null,
-    });
-    if (metrics) send({
+  if (connected && state)
+    send({
       type: "telemetry",
-      ...metrics,
       drift: localTarget() - v.currentTime,
+      timingDelayMs,
     });
-  }
-  if (connected) renderPeerPositions();
-}, TELEMETRY_INTERVAL_MS);
-
-function renderPeerPositions() {
-  const nowServer = performance.now() + offset;
-  const roomMs = state ? targetTime(state, nowServer) * 1000 : null;
-  const list = [];
-  for (const p of peers) {
-    if (p.role === "controller") {
-      list.push(`${p.name}${p.id === id ? " (this screen)" : ""}: controller only · no movie playback`);
-      continue;
-    }
-    const projected = p.online
-      ? projectPeerTelemetry(p.playback, nowServer, p.media?.duration) : null;
-    const age = projected ? `${Math.round(projected.ageMs)}ms old` : "not reporting";
-    const position = projected
-      ? formatMovieTime(projected.positionMs / 1000) : "--:--:--.---";
-    const calibrationMs = p.playback?.timingDelayMs ?? 0;
-    const relative = projected && roomMs !== null
-      ? calibratedDeviationMs({
-          roomPositionMs: roomMs,
-          playbackPositionMs: projected.positionMs,
-          timingDelayMs: calibrationMs,
-        }) : null;
-    const deviation = relative === null ? ""
-      : ` · ${relative >= 0 ? "+" : ""}${relative}ms vs calibrated target (cal ${calibrationMs}ms)`;
-    const statusText = !p.online ? "offline" :
-      !projected ? "waiting/stale" : projected.buffering ? "buffering" :
-      projected.paused ? "paused" : "playing";
-    const bufferLabel = projected
-      ? ` · buffer ${(projected.bufferedAheadMs / 1000).toFixed(1)}s` : "";
-    const label = `${p.name}${p.id === id ? " (this screen)" : ""}: ${position} · ${statusText}${deviation}${bufferLabel} · ${age}`;
-    list.push(label);
-  }
-  $("peerPlayback").replaceChildren(...list.map((label) => {
-    const li = document.createElement("li");
-    li.textContent = label;
-    return li;
-  }));
-  $("fsPeerPlayback").replaceChildren(...list.map((label) => {
-    const div = document.createElement("div");
-    div.textContent = label;
-    return div;
-  }));
-  $("fsSyncStatus").textContent = state
-    ? `Room ${formatMovieTime(roomMs / 1000)} · network RTT ${(bestClock(samples)?.rtt ?? 0).toFixed(1)}ms`
-    : "Waiting for a synchronized room";
-}
+}, 1000);
 setInterval(() => {
-  if (!connected || !state || controllerOnly()) return;
+  if (!connected || !state) return;
   const drift = localTarget() - v.currentTime;
   const c = correction(drift);
   if (
@@ -1051,5 +531,4 @@ const display = setupDisplayControls({
   sessionActive: () => connected && media && playbackAuthorized && !v.ended,
   log,
 });
-if (requestedJoinCode && /^\d{6}$/.test(requestedJoinCode)) connect();
-else if (creds) connect();
+if (creds) connect();

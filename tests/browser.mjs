@@ -68,7 +68,7 @@ try {
   for (const page of pages)
     assert.match(
       await page.locator("#movieTime").textContent(),
-      /00:00:00\.\d{3} \/ 00:00:30\.\d{3}/,
+      /00:00:00 \/ 00:00:30/,
     );
   // Exercise the real vendored video fallback with the native API absent.
   // This is API feature simulation, not proof of physical power management.
@@ -279,7 +279,7 @@ try {
     );
   for (const page of pages)
     await page.waitForFunction(() =>
-      /^00:00:10\.\d{3} \/ /.test(document.querySelector("#movieTime").textContent),
+      document.querySelector("#movieTime").textContent.startsWith("00:00:10 /"),
     );
   // A pause that supersedes an outstanding play must preserve preparation.
   await b.locator("video").evaluate((video) => {
