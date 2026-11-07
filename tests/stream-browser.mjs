@@ -99,7 +99,7 @@ try {
     ),
   );
   assert.ok(Math.abs(resumed[0] - resumed[1]) < 0.5, JSON.stringify(resumed));
-  assert.match(await child.locator("#bufferedAhead").textContent(), /Browser video buffer/);
+  assert.match(await child.locator("#bufferedAhead").textContent(), /Browser buffer: .*60s desired window/);
   assert.deepEqual(errors, []);
   console.log("Shared movie source streams to both players; play, pause, seek, and sync pass", {
     first, resumed,
