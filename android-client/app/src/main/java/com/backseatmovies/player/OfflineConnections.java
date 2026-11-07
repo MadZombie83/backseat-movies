@@ -27,6 +27,7 @@ final class OfflineConnections {
     private final TextView status;
     private WifiManager.LocalOnlyHotspotReservation reservation;
     private boolean starting;
+    private boolean cancelled;
 
     OfflineConnections(Activity activity, TextView status) {
         this.activity = activity;
@@ -79,12 +80,17 @@ final class OfflineConnections {
             return;
         }
         starting = true;
+        cancelled = false;
         status.setText("Requesting an offline Wi-Fi group. Support depends on this device's radio and Fire OS build…");
         try {
             manager.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
                 @Override
                 public void onStarted(WifiManager.LocalOnlyHotspotReservation newReservation) {
                     starting = false;
+                    if (cancelled) {
+                        newReservation.close();
+                        return;
+                    }
                     reservation = newReservation;
                     try {
                         // SoftApConfiguration was introduced in API 30; Fire OS 7
@@ -148,6 +154,7 @@ final class OfflineConnections {
     }
 
     void stopHotspot() {
+        cancelled = true;
         starting = false;
         if (reservation != null) {
             reservation.close();
