@@ -1,7 +1,11 @@
 // Shared client-side measurements. All times use seconds for media and
 // milliseconds for monotonic network timing. These are decoder/playback
 // estimates, NOT measurements of physical light or speaker output.
-export const STREAM_START_BUFFER_SECONDS = 5;
+// Browsers (notably Electron/Chromium and Fire OS) often stop preloading
+// around 2.7–3.0 seconds when video is paused. Requiring 5s can deadlock
+// every screen before the first synchronized Play.
+export const STREAM_START_BUFFER_SECONDS = 2;
+export const STREAM_PREFERRED_BUFFER_SECONDS = 5;
 export const STREAM_CACHE_TARGET_SECONDS = 60;
 export const TELEMETRY_INTERVAL_MS = 250;
 export const TELEMETRY_STALE_MS = 1500;
