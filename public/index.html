@@ -18,17 +18,53 @@
         </div>
         <span class="badge">LOCAL PROTOTYPE</span>
       </header>
-      <p id="status" role="status">
-        Choose a movie on every screen. Keep this page open.
-      </p>
+      <p id="status" role="status">Create a room or join one to watch together.</p>
+      <section id="connectionSection" class="connectionSection">
+        <div class="sectionTitle">
+          <h2>1 · Connect your screens</h2>
+          <span id="connectionPill" class="connectionPill">Not connected</span>
+        </div>
+        <details id="connectionDetails" open>
+          <summary>Connection settings — tap to expand or hide</summary>
+          <p class="smallnote">Start a session on the parent device, or join with a six-digit code. Your devices must be on the same Wi-Fi or phone hotspot.</p>
+          <label>Screen name <input id="name" maxlength="30" value="Family screen" /></label>
+          <div class="settings">
+            <button id="create">Start parent session</button>
+            <label>Session code
+              <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits" autocomplete="one-time-code" />
+            </label>
+            <button id="join">Join session</button>
+          </div>
+        </details>
+        <div id="inviteCard" class="inviteCard" hidden>
+          <h3>Invite another screen</h3>
+          <p class="smallnote">Already connected to the same Wi-Fi? Scan this code from the other device to join the room. No server address or six-digit room code to type.</p>
+          <div id="joinQr" class="joinQr" role="img" aria-label="Local room joining QR code"></div>
+          <label for="inviteAddress">Connection address
+            <select id="inviteAddress" aria-label="Select this host's reachable private network address"></select>
+          </label>
+          <label for="inviteLink">Join link
+            <input id="inviteLink" type="text" readonly aria-label="Local room invitation URL" />
+          </label>
+          <button id="copyInvite" type="button">Copy join link</button>
+          <p id="pairing">Start a session to share its code.</p>
+        </div>
+        <ul id="players" class="devicesList"></ul>
+        <details class="telemetryPanel">
+          <summary>Live device playback positions</summary>
+          <p class="smallnote">Timing data is based on player timestamps, not measured speaker or display-output latency.</p>
+          <ul id="peerPlayback" aria-live="off"></ul>
+        </details>
+      </section>
+
       <section>
-        <h2>1 · Bring your movie</h2>
+        <h2>2 · Choose a movie</h2>
         <p>
-          A shared movie automatically streams to joined screens when the companion offers one. Otherwise choose the same local file on each device.
+          Share one movie from any installed app. Other playback screens will load it automatically. Local file selection remains an optional fallback.
         </p>
-        <p id="sharedHelp">To stream from one computer, its companion can offer a configured movie to all connected screens. No extra copies are needed.</p>
+        <p id="sharedHelp">A movie source can also be the parent controller without playing it locally.</p>
         <button id="shareMovie" type="button">Share Movie from this device</button>
-        <p id="shareHelp" class="smallnote">On the installed Linux or Android/Fire app, choose a video here to offer it to the room. Other devices will load the shared stream; no separate file selections.</p>
+        <p id="shareHelp" class="smallnote">Select a movie on this device and offer it to the room. The parent approves movies from other devices.</p>
         <button id="approveMovie" type="button" hidden>Approve offered movie</button>
         <button id="useShared" hidden>Use shared movie</button>
         <p id="sharedStatus" role="status"></p>
@@ -125,29 +161,6 @@
         </details>
       </section>
       <section>
-        <h2>2 · Gather your screens</h2>
-        <label
-          >Screen name <input id="name" maxlength="30" value="Family screen"
-        /></label>
-        <div class="settings">
-          <button id="create">Start parent session</button
-          ><label
-            >Session code
-            <input
-              id="code"
-              inputmode="numeric"
-              pattern="[0-9]{6}"
-              maxlength="6"
-              placeholder="6 digits" /></label
-          ><button id="join">Join session</button>
-        </div>
-        <p id="pairing">Use this same page address on every device.</p>
-        <ul id="players"></ul>
-        <h3>Live positions on every screen</h3>
-        <p class="smallnote">Position samples update about four times a second. Stale data is not presented as synchronized. These are player timestamps, not physical speaker/output measurements.</p>
-        <ul id="peerPlayback" aria-live="off"></ul>
-      </section>
-      <section>
         <h2>3 · Watch together</h2>
         <p>Parent controls unlock on the screen that starts the session.</p>
         <button id="play" disabled>Play together</button
@@ -175,6 +188,7 @@
       </footer>
     </main>
     <script src="/vendor/NoSleep.min.js"></script>
+    <script src="/vendor/qrcode.js"></script>
     <script type="module" src="/app.mjs"></script>
   </body>
 </html>
