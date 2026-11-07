@@ -14,19 +14,23 @@ const ranges = (spans) => ({
 
 test("playable buffered span gates streamed start, including near movie end", () => {
   assert.equal(STREAM_CACHE_TARGET_SECONDS, 60);
-  assert.equal(STREAM_START_BUFFER_SECONDS, 5);
+  assert.equal(STREAM_START_BUFFER_SECONDS, 2);
   assert.equal(bufferedSecondsAhead(ranges([[0, 4], [5, 10]]), 0), 4);
   assert.equal(bufferedSecondsAhead(ranges([[0, 4], [5, 10]]), 4.5), 0);
   assert.equal(bufferedSecondsAhead(ranges([[0.02, 8.01]]), 0), 7.99);
   assert.equal(bufferedSecondsAhead(ranges([[0.18, 8.01]]), 0), 7.83);
   assert.equal(bufferedSecondsAhead(ranges([[0.5, 8.01]]), 0), 0);
   assert.equal(bufferedSecondsAhead(ranges([[0, 4.2], [5, 10]]), 4.5), 0);
-  assert.equal(hasStartupBuffer(ranges([[0, 4.2]]), 0, 45, 4), false);
+  assert.equal(hasStartupBuffer(ranges([[0, 1.5]]), 0, 45, 4), false);
+  // Field report: laptop, Galaxy and Fire parked near 2.7–3s paused preload;
+  // all must become ready rather than wait forever for five seconds.
+  assert.equal(hasStartupBuffer(ranges([[0, 2.7]]), 0, 45, 4), true);
   assert.equal(hasStartupBuffer(ranges([[0, 6]]), 0, 45, 4), true);
   assert.equal(hasStartupBuffer(ranges([[0, 6]]), 0, 45, 2), false);
   assert.equal(hasStartupBuffer(ranges([[0, 25], [30, 35]]), 30, 40, 4), true);
   assert.equal(hasStartupBuffer(ranges([[0, 25]]), 30, 40, 4), false);
   assert.equal(requiredStartupSeconds(43, 45), 2);
+  assert.equal(requiredStartupSeconds(44, 45), 1);
   assert.equal(hasStartupBuffer(ranges([[40, 45]]), 43, 45, 4), true);
   assert.equal(requiredStartupSeconds(NaN, 45), null);
 });

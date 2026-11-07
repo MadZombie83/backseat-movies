@@ -183,7 +183,7 @@ test("shared source startup rejects ready clients lacking enough buffered media"
   parent.send({
     type: "ready", ready: true, streaming: true,
     media: { size: 65536, duration: 60 }, positionMs: 0,
-    bufferedAheadMs: 6100,
+    bufferedAheadMs: 2700,
   });
   await parent.wait((m) => m.type === "state" && m.players[0].ready === true);
   parent.send({ type: "command", action: "play", position: 0 });

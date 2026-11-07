@@ -6,6 +6,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { VERSION, validPosition, targetTime, normalizeDelay } from "../public/sync.mjs";
 import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
+import { requiredStartupSeconds } from "../public/playback-metrics.mjs";
 const assets = new Map(
   [
     "index.html",
@@ -232,8 +233,8 @@ export function createApp({
           // enough contiguous decoded media to start safely.
           if (!member.media ||
               (member.streaming && (member.bufferAheadMs ?? 0) + 150 <
-                Math.min(5000, Math.max(0,
-                  member.media.duration * 1000 - member.positionMs))))
+                requiredStartupSeconds(member.positionMs / 1000,
+                  member.media.duration) * 1000))
             member.ready = false;
           if (!member.ready) pause(room, "A screen is not ready");
           broadcast(room);
@@ -294,10 +295,8 @@ export function createApp({
                   !p.media ||
                   p.media.size !== base.size ||
                   Math.abs(p.media.duration - base.duration) > 0.5 ||
-                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < Math.min(
-                    5000, Math.max(0,
-                      p.media.duration * 1000 - m.position * 1000)
-                  )),
+                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < requiredStartupSeconds(m.position,
+                    p.media.duration) * 1000),
               ))
           )
             return fail(
