@@ -124,6 +124,6 @@ test("companion shares one movie to approved room players via byte ranges", asyn
 
   // The server must not return bytes from a different file after a mutation.
   writeFileSync(filename, Buffer.from("changed"));
-  const stale = await fetch(url);
+  const stale = await fetch(root + renewed.info.sharedMovie.url);
   assert.equal(stale.status, 409);
 });
