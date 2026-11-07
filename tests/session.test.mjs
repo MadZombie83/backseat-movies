@@ -291,3 +291,82 @@ test("desktop picker changes movie source for joined playback screens", async (t
   assert.match(changed.sharedMovie.url, /\/stream\//);
   assert.equal(changed.players[0].role, "controller");
 });
+
+test("token rejoin adopts the client's current playback role", async (t) => {
+  const app = createApp();
+  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+  });
+  const add = async (hello) => {
+    const c = await client(url, hello);
+    clients.push(c);
+    return c;
+  };
+  const parent = await add({ create: true, name: "Kubuntu", role: "controller" });
+  const wp = await parent.wait((m) => m.type === "welcome");
+  const fire = await add({ code: wp.code, name: "Fire" });
+  const wf = await fire.wait((m) => m.type === "welcome");
+  assert.equal(wf.role, "play");
+
+  fire.ws.close();
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.id === wf.id && !p.online));
+
+  const controller = await add({
+    code: wp.code, token: wf.token, name: "Fire", role: "controller",
+  });
+  assert.equal(
+    (await controller.wait((m) => m.type === "welcome")).role,
+    "controller",
+  );
+  const asController = await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.id === wf.id && p.role === "controller"));
+  assert.equal(asController.players.find((p) => p.id === wf.id).ready, true);
+
+  controller.ws.close();
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.id === wf.id && !p.online));
+
+  const play = await add({
+    code: wp.code, token: wf.token, name: "Fire", role: "play",
+  });
+  assert.equal((await play.wait((m) => m.type === "welcome")).role, "play");
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.id === wf.id && p.role === "play" && !p.ready));
+});
+
+test("zero-duration media cannot satisfy startup readiness", async (t) => {
+  const app = createApp();
+  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+  });
+  const fire = await client(url, { create: true, name: "Fire" });
+  clients.push(fire);
+  await fire.wait((m) => m.type === "welcome");
+  fire.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 123, duration: 0 }, positionMs: 0,
+    bufferedAheadMs: 3000,
+  });
+  const invalid = await fire.wait((m) => m.type === "state" &&
+    m.players.length === 1 && m.players[0].streaming === true);
+  assert.equal(invalid.players[0].ready, false);
+  assert.equal(invalid.players[0].media, null);
+
+  fire.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 123, duration: 60 }, positionMs: 0,
+    bufferedAheadMs: 3000,
+  });
+  await fire.wait((m) => m.type === "state" && m.players[0].ready === true);
+});

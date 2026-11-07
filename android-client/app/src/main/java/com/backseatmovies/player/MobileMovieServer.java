@@ -133,18 +133,29 @@ final class MobileMovieServer implements AutoCloseable {
         return x == 10 || (x == 172 && y >= 16 && y <= 31) ||
                 (x == 192 && y == 168);
     }
+    private static int interfaceRank(NetworkInterface iface) {
+        String n = iface.getName().toLowerCase(Locale.ROOT);
+        // Cellular, VPN and virtual interfaces can expose a private 10.x
+        // address that the tablets cannot reach. Never advertise those.
+        if (n.startsWith("rmnet") || n.startsWith("ccmni") ||
+            n.startsWith("pdp") || n.startsWith("clat") ||
+            n.startsWith("tun") || n.startsWith("ppp") ||
+            n.startsWith("dummy")) return 2;
+        // Prefer the Wi-Fi/hotspot interface, including Samsung's softap.
+        return n.startsWith("wlan") || n.startsWith("ap") ||
+               n.startsWith("softap") || n.startsWith("swlan") ||
+               n.startsWith("wifi") ? 0 : 1;
+    }
+
     private static String privateLocalIp() throws IOException {
         Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
         if (interfaces == null) return null;
         List<NetworkInterface> list = Collections.list(interfaces);
         // Prefer actual Wi-Fi/tether interfaces over virtual/VPN adapters.
-        list.sort(Comparator.comparingInt(i -> {
-            String n = i.getName().toLowerCase(Locale.ROOT);
-            return n.startsWith("wlan") || n.startsWith("ap") ||
-                   n.startsWith("swlan") || n.startsWith("wifi") ? 0 : 1;
-        }));
+        list.sort(Comparator.comparingInt(MobileMovieServer::interfaceRank));
         for (NetworkInterface iface : list) {
             if (!iface.isUp() || iface.isLoopback()) continue;
+            if (interfaceRank(iface) == 2) continue;
             for (InetAddress addr : Collections.list(iface.getInetAddresses())) {
                 if (isPrivate(addr)) return addr.getHostAddress();
             }
