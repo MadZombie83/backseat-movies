@@ -11,9 +11,12 @@ export function bufferedSecondsAhead(ranges, positionSeconds) {
   for (let i = 0; i < ranges.length; i++) {
     try {
       const start = ranges.start(i), end = ranges.end(i);
-      // A tiny tolerance handles container timebases, e.g. MP4 starting at 0.021.
-      if (start <= positionSeconds + 0.05 && end >= positionSeconds - 0.05)
-        return Math.max(0, end - positionSeconds);
+      // Encoded MP4 timelines can begin a fraction of a second after zero.
+      // Avoid a permanent "0s buffered" when the browser can decode from
+      // the first reported range (readyState is checked separately). Never
+      // jump across a large gap or credit nonexistent media before the range.
+      if (start <= positionSeconds + 0.25 && end >= positionSeconds - 0.05)
+        return Math.max(0, end - Math.max(start, positionSeconds));
     } catch { return 0; }
   }
   return 0;
