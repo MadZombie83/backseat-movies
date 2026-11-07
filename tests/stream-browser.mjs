@@ -50,6 +50,10 @@ try {
     !!document.querySelector("#joinQr svg") &&
     document.querySelector("#inviteLink").value.includes("?join="));
   assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), false);
+  // Multiple local interfaces may exist; the parent can choose the one
+  // reachable by the children's devices instead of sharing a VPN IP.
+  await parent.locator("#inviteAddress").selectOption(
+    `http://192.168.43.1:${app.server.address().port}`);
   assert.match(await parent.locator("#inviteLink").inputValue(),
     /^http:\/\/192\.168\.43\.1:\d+\/\?join=\d{6}$/);
   await parent.locator("#connectionDetails summary").click();
