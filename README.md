@@ -40,6 +40,16 @@ The companion can run on a third computer while one Fire tablet acts as parent. 
 
 ## Experimental single-source movie streaming (draft)
 
+**Preparation troubleshooting (draft PR #18):** A companion announcing a shared MP4 means the server opened the file, **not** that the screen can decode it. All players should automatically switch to the companion stream on joining a new room, even if a local file was previously chosen; no repeated per-device file picking is needed. Wait for the **Streaming:** label to show a real media duration before Prepare. If the duration never appears, the UI reports HTML-video `networkState`, `readyState`, and media error code; investigate codec compatibility or a missing faststart MP4 index. A user's actual 1998 movie could not be examined remotely, so no codec guarantee is implied.
+
+For a supported H.264/AAC MP4 with the movie index at the end, a local-only remux on Linux (no re-encoding) may make start-up more reliable:
+```sh
+ffmpeg -i "input.mp4" -map 0 -c copy -movflags +faststart "movie-faststart.mp4"
+```
+The user still only stores one movie on the laptop. `faststart` does **not** convert unsupported video/audio codecs and is not a fix for network errors. The player now tolerates up to 250ms of first-range timestamp offset when estimating startup buffering. This branch still does not enforce 60 seconds of real application-managed cache.
+
+
+
 **New in the stacked startup/telemetry branch:** each screen preloads its shared source immediately on joining. After a user authorizes playback with **Prepare**, the streaming player waits for at least **5 seconds of contiguous browser-buffered media** (or the shorter remaining movie) before reporting ready. The parent can start when all screens are ready. A buffering/seek outside that window requires the affected player to become ready again. The desired rolling-cache lookahead is now **60 seconds**, with a short 10-second rewind window in the experimental chunk cache planner; however, native browser video buffering is still browser-controlled, and the independent chunk-cache core is **not yet connected to video delivery**. This does not promise an exact minute cached, a disk cache, or peer-to-peer transfer.
 
 All joined devices now transmit **millisecond media positions about four times per second**, with buffer-ahead, pause/buffering status, playback rate and clock RTT estimates. The room broadcasts a timestamped peer playback view roughly every 300ms; other screens project those recent samples and mark reports stale after 1.5 seconds. The movie clock displays `HH:MM:SS.mmm` and each fullscreen screen has its own Earlier/Later 5ms buttons and peer readout. **The precision is the HTML video currentTime timestamp, not guaranteed physical speaker or pixel alignment**.
