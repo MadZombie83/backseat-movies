@@ -14,6 +14,7 @@ const assets = new Map(
     "vendor/NoSleep.min.js",
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
+    "rolling-cache.mjs",
     "style.css",
     "sw.js",
     "manifest.webmanifest",
