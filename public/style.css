@@ -258,3 +258,148 @@ summary {
   .syncFloatControls button { padding: 6px; }
   .screen.is-fullscreen .movieclock { bottom: auto; top: 66px; left: 8px; font-size: 13px; }
 }
+
+/* Quick Connect visual system — primary controls remain scrollable, never sticky.
+   Shared design on desktop and mobile; fullscreen video overlay is unaffected. */
+:root {
+  --panel: #10243e;
+  --panel-raised: #152c49;
+  --border: #315172;
+  --muted: #a9c7e0;
+  --lime: #a5f438;
+  --cyan: #41b9f2;
+}
+main { max-width: 1060px; }
+section { background: var(--panel); }
+section.connectionSection {
+  border-color: #387ea7;
+  background: linear-gradient(160deg, #162f4b 0%, #10233b 75%);
+}
+.sectionTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.sectionTitle h2 { margin: 0; }
+.connectionPill {
+  padding: 6px 12px;
+  border-radius: 100px;
+  border: 1px solid #36799a;
+  color: #8bdbff;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#connectionDetails {
+  margin: 12px 0;
+  border-color: #376383;
+  background: #0d2038;
+}
+#connectionDetails summary { font-weight: 650; color: #dcecff; }
+#connectionDetails[open] summary { padding-bottom: 10px; }
+#connectionDetails button { white-space: normal; }
+.inviteCard {
+  border: 1px solid #377394;
+  border-radius: 15px;
+  padding: 16px;
+  background: #102943;
+  margin: 14px 0;
+}
+.inviteCard h3 { margin: 0 0 10px; }
+.inviteCard p { margin: 8px 0; }
+.inviteCard label { margin: 14px 0 5px; font-size: 14px; color: var(--muted); }
+.inviteCard input, .inviteCard select { width: 100%; }
+.inviteCard #inviteLink { font-size: 14px; }
+.joinQr {
+  display: grid;
+  place-items: center;
+  min-height: 185px;
+  min-width: 180px;
+  padding: 12px;
+  border-radius: 14px;
+  color: #15202b;
+  background: #fff;
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px auto;
+  overflow: hidden;
+  font-size: 13px;
+  text-align: center;
+}
+.joinQr svg {
+  display: block;
+  max-width: min(100%, 270px);
+  width: 230px;
+  height: auto;
+}
+.devicesList {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 7px;
+}
+.devicesList li {
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  background: #0d2036;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.devicesList button {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.telemetryPanel {
+  border-radius: 12px;
+  background: #0a1e33;
+  padding: 12px;
+  margin: 14px 0 0;
+}
+#status { border-radius: 0 10px 10px 0; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* Parent-only devices should have a useful dashboard, not a blank player. */
+body.controllerMode #screen,
+body.controllerMode #prepare,
+body.controllerMode #fullscreen,
+body.controllerMode #fullscreenStatus,
+body.controllerMode #wakeStatus,
+body.controllerMode #wakeFallback,
+body.controllerMode #bufferedAhead,
+body.controllerMode #bufferPlan {
+  display: none !important;
+}
+body.controllerMode #media {
+  border-left: 3px solid var(--cyan);
+  padding: 12px;
+  background: #142c47;
+  border-radius: 8px;
+}
+@media (max-width: 640px) {
+  main { padding: 10px; }
+  header { gap: 10px; margin: 4px 0 12px; }
+  header .mark { width: 44px; height: 44px; border-radius: 13px; font-size: 22px; }
+  h1 { font-size: 25px; }
+  header p { font-size: 12px; }
+  .badge { margin-left: 0; padding: 4px 7px; font-size: 9px; }
+  section, details { border-radius: 14px; padding: 13px; margin: 11px 0; }
+  section .sectionTitle h2, h2 { font-size: 17px; }
+  .settings { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  .settings > label { min-width: 0; flex: auto; width: 100%; }
+  .settings button { margin: 3px 0; }
+  button { min-height: 44px; padding: 10px 12px; }
+  #connectionDetails button, #join, #create, #copyInvite, #shareMovie, #prepare { width: 100%; }
+  #status { padding: 10px 12px; font-size: 13px; }
+  .inviteCard { padding: 12px; }
+  #inviteLink { font-size: 13px; }
+  label { font-size: 14px; }
+  video { margin: 12px 0; }
+  .screen.is-fullscreen .fullscreenbar button { width: auto; }
+}
