@@ -234,7 +234,8 @@ export function createApp({
             : null;
           if (!member) {
             if (room.members.size >= 5 ||
-                [...room.members.values()].filter((p) => p.role !== "controller").length >= 4)
+                (m.role !== "controller" &&
+                 [...room.members.values()].filter((p) => p.role !== "controller").length >= 4))
               return fail("This session supports a parent controller plus up to four playback screens");
             member = {
               id: randomBytes(8).toString("hex"),
@@ -242,8 +243,8 @@ export function createApp({
               // Separate per-player stream bearer capability, never a room code.
               streamToken: randomBytes(24).toString("hex"),
               name: String(m.name || "Screen").slice(0, 30),
-              ready: false,
-              role: "play",
+              ready: m.role === "controller",
+              role: m.role === "controller" ? "controller" : "play",
               media: null,
             };
             room.members.set(member.id, member);
@@ -251,7 +252,7 @@ export function createApp({
           }
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
           member.ws = ws;
-          member.ready = false;
+          member.ready = member.role === "controller";
           member.playback = null;
           member.bufferAheadMs = null;
           room.touched = now();
