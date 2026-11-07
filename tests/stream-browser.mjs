@@ -80,9 +80,19 @@ try {
   // Scan-invite equivalent: QR/URL embeds the host address and room code.
   const roomCode = await parent.locator("#code").inputValue();
   await child.goto(`http://127.0.0.1:${app.server.address().port}/?join=${roomCode}`);
-  await child.waitForFunction(() =>
-    document.querySelector("#connectionDetails").open === false &&
-    document.querySelector("#code").value.length === 6);
+  try {
+    await child.waitForFunction(() =>
+      document.querySelector("#connectionDetails").open === false &&
+      document.querySelector("#code").value.length === 6, { timeout: 15000 });
+  } catch (err) {
+    console.error("QR AUTOJOIN DEBUG", await child.evaluate(() => ({
+      url: location.href, code: document.querySelector("#code")?.value,
+      banner: document.querySelector("#status")?.textContent,
+      pill: document.querySelector("#connectionPill")?.textContent,
+      session: sessionStorage.getItem("pair"),
+    })), errors);
+    throw err;
+  }
   assert.equal(new URL(child.url()).search, "");
   await child.setViewportSize({ width: 390, height: 750 });
   assert.equal(await child.evaluate(() =>
