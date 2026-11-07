@@ -24,7 +24,7 @@ From `desktop/`:
 - Linux: `npm run dist:linux` on Linux. Look for an AppImage in `desktop/dist/`. Some Linux systems need AppImage/FUSE support.
 - macOS: `npm run dist` on a Mac for an unsigned DMG (unverified).
 
-The GitHub Actions workflow attempts Windows and Linux packaging on pull requests. Debug/test builds are unsigned; expect operating system security warnings. **Do not distribute installers publicly until signing, review, and end-to-end testing.** Electron/npm dependencies are fetched when building, not when running the packaged app.
+The GitHub Actions workflow attempts Windows and Linux packaging on pull requests. Before an artifact is uploaded, it now verifies that a nontrivial `.exe` or `.AppImage` exists, creates `build-manifest.json` with the source commit and CI run ID, and includes `SHA256SUMS.txt` for independent checks. These hashes identify the downloaded files; **they do not replace code signing**. Debug/test builds are unsigned; expect operating system security warnings. **Do not distribute installers publicly until signing, review, and end-to-end testing.** Electron/npm dependencies are fetched when building, not when running the packaged app.
 
 ## Connect tablets
 
