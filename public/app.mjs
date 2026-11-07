@@ -183,7 +183,18 @@ function connect(create = false) {
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
-          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.role === "controller" ? "controller only" : p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${!p.online ? "disconnected" : p.role === "controller" ? "controller only" : p.ready ? "prepared" : "needs preparation"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          if (host === id && !p.online && p.id !== host) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove offline screen";
+            remove.title = `Remove disconnected ${p.name} from this session so the remaining screens can resume`;
+            remove.onclick = () => {
+              if (!window.confirm(`Remove disconnected ${p.name}? They can join again with the room code.`)) return;
+              send({ type: "remove-offline", to: p.id });
+            };
+            li.append(" ", remove);
+          }
           return li;
         }),
       );
