@@ -38,8 +38,12 @@ let ws,
   peers = [],
   rtc,
   sharedMovie = null,
-  sharedMode = false;
+  sharedMode = false,
+  nativeSharedMovie = null,
+  pendingMovieOffer = null;
+const controllerOnly = () => $("controllerOnly").checked;
 let timingDelayMs = 0;
+try { $("controllerOnly").checked = localStorage.getItem("backseatControllerOnly") === "true"; } catch {}
 try {
   timingDelayMs = normalizeDelay(
     Number(localStorage.getItem("backseatTimingDelayMs")),
@@ -70,7 +74,8 @@ const bufferedAt = (positionSeconds) =>
   hasStartupBuffer(v.buffered, positionSeconds, v.duration, v.readyState);
 const ready = () => {
   send({
-    type: "ready", ready: prepared, media, streaming: sharedMode,
+    type: "ready", ready: !controllerOnly() && prepared, media: controllerOnly() ? null : media,
+    streaming: !controllerOnly() && sharedMode,
     bufferedAheadMs: currentBufferedAheadMs(),
     positionMs: Math.round(v.currentTime * 1000),
   });
@@ -103,6 +108,7 @@ function connect(create = false) {
       code: creds?.code || $("code").value,
       token: create ? undefined : creds?.token,
       name: $("name").value,
+      role: controllerOnly() ? "controller" : "play",
     });
     send({ type: "ping", t0: performance.now() });
   };
@@ -123,10 +129,11 @@ function connect(create = false) {
       // A real companion-shared movie is the default source on every screen,
       // even if a local file was selected in a previous session. A user may
       // explicitly pick a local fallback AFTER joining.
-      if (sharedMovie && (!sharedMode ||
+      if (!controllerOnly() && sharedMovie && (!sharedMode ||
           previousSharedUrl !== sharedMovie.url || !v.currentSrc)) {
         useSharedMovie();
       }
+      if (nativeSharedMovie) send({ type: "offer-movie", movie: nativeSharedMovie });
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
@@ -147,7 +154,27 @@ function connect(create = false) {
       samples = samples.slice(-20);
       offset = bestClock(samples).offset;
     }
+    if (m.type === "movie-offer") {
+      if (host === id) {
+        pendingMovieOffer = m;
+        $("approveMovie").hidden = false;
+        $("approveMovie").textContent = `Approve ${m.device}'s movie: ${m.name}`;
+        status(`${m.device} offered ${m.name}. Approve to stream to room.`);
+      }
+    }
     if (m.type === "state") {
+      const nextSource = m.sharedMovie || null;
+      const sourceChanged = nextSource?.url !== sharedMovie?.url ||
+        nextSource?.name !== sharedMovie?.name ||
+        nextSource?.size !== sharedMovie?.size;
+      if (sourceChanged) {
+        sharedMovie = nextSource;
+        $("useShared").hidden = !sharedMovie;
+        $("sharedStatus").textContent = sharedMovie
+          ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
+          : "No movie shared yet. Select Share Movie on a source device.";
+        if (!controllerOnly() && sharedMovie) useSharedMovie();
+      }
       host = m.host;
       peers = m.players;
       for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
@@ -156,7 +183,7 @@ function connect(create = false) {
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
-          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.role === "controller" ? "controller only" : p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
           return li;
         }),
       );
@@ -164,7 +191,9 @@ function connect(create = false) {
         seq = m.state.seq;
         state = m.state;
         clearTimeout(playTimer);
-        if (!state.playing) {
+        if (controllerOnly()) {
+          v.pause();
+        } else if (!state.playing) {
           v.pause();
           v.playbackRate = 1;
           if (media) {
@@ -177,7 +206,7 @@ function connect(create = false) {
         } else schedulePlay();
         // A seek outside cached media invalidates the previous preparation.
         // The new range needs time to download before the parent restarts.
-        if (sharedMode && media && state.reason === "seek" &&
+        if (!controllerOnly() && sharedMode && media && state.reason === "seek" &&
             !bufferedAt(localTarget())) {
           prepared = false;
           ready();
@@ -220,6 +249,7 @@ function connect(create = false) {
 }
 function schedulePlay() {
   clearTimeout(playTimer);
+  if (controllerOnly()) return;
   if (media && localStartAt() > performance.now() + offset)
     alignPosition(localTarget());
   playTimer = setTimeout(
@@ -232,6 +262,7 @@ function alignPosition(position) {
   if (Math.abs(v.currentTime - target) > 0.08) v.currentTime = target;
 }
 async function applyPlay() {
+  if (controllerOnly()) return;
   if (!media || !prepared) {
     send({ type: "buffer" });
     return;
@@ -272,6 +303,7 @@ async function applyPlay() {
   }
 }
 function useSharedMovie() {
+  if (controllerOnly()) return status("Controller-only mode: this device does not decode or play the movie.");
   if (!sharedMovie || !connected) {
     status("Connect to a companion sharing a movie first.");
     return;
@@ -344,6 +376,7 @@ v.onerror = () => {
     : `This browser cannot play this file: ${description}.`);
 };
 $("prepare").onclick = async () => {
+  if (controllerOnly()) return status("Controller only: no video preparation is needed. Parent playback controls remain available.");
   if (state?.playing && prepared)
     return status(
       "This screen is already playing. Use the parent controls to pause.",
@@ -381,6 +414,61 @@ $("prepare").onclick = async () => {
     clearTimeout(watchdog);
   }
 };
+// Sharing is native on installed platforms. The web player never receives
+// filesystem access: Android picks an SAF URI and serves it locally; Electron
+// picks an on-disk movie via a privileged, origin-checked IPC handler.
+function announceNativeSource(movie) {
+  if (!movie || typeof movie.name !== "string" || typeof movie.url !== "string" ||
+      !Number.isSafeInteger(movie.size)) return;
+  nativeSharedMovie = { url: movie.url, name: movie.name, size: movie.size };
+  status(`Sharing ${movie.name} from this device. ${connected ? "Offering it to the room…" : "Join a session to offer it."}`);
+  if (connected) send({ type: "offer-movie", movie: nativeSharedMovie });
+}
+window.backseatReceiveNativeShare = announceNativeSource;
+$("shareMovie").onclick = async () => {
+  if (window.backseatDesktop?.shareMovie) {
+    try {
+      const movie = await window.backseatDesktop.shareMovie();
+      if (movie) {
+        status(`Companion sharing ${movie.name}. All playback screens should load the stream.`);
+      }
+    } catch (err) { status("Sharing failed: " + err.message); }
+  } else if (window.BackseatNative?.pickMovie) {
+    window.BackseatNative.pickMovie();
+    status("Choose a movie on this device. The parent may need to approve its source.");
+  } else {
+    status("Movie hosting requires the installed Android/Fire or Linux/Windows app. Web-only clients can play a shared movie but cannot open a local streaming socket.");
+  }
+};
+$("approveMovie").onclick = () => {
+  if (!pendingMovieOffer || host !== id) return;
+  send({ type: "approve-movie", from: pendingMovieOffer.from });
+  $("approveMovie").hidden = true;
+  status(`Approving ${pendingMovieOffer.name} from ${pendingMovieOffer.device}…`);
+  pendingMovieOffer = null;
+};
+$("controllerOnly").onchange = () => {
+  const role = controllerOnly() ? "controller" : "play";
+  try { localStorage.setItem("backseatControllerOnly", String(controllerOnly())); } catch {}
+  clearTimeout(playTimer);
+  v.pause();
+  prepared = false;
+  playbackAuthorized = false;
+  media = null;
+  if (controllerOnly()) {
+    v.removeAttribute("src");
+    v.load();
+    $("media").textContent = "Controller only — no video loaded or playing";
+    $("bufferedAhead").hidden = true;
+    $("bufferPlan").hidden = true;
+    status("Controller-only mode enabled. This screen won't block movie readiness.");
+  } else {
+    status("Playback mode enabled. Preparing a shared movie if one is available.");
+  }
+  if (connected) send({ type: "role", role });
+  if (!controllerOnly() && sharedMovie && connected) useSharedMovie();
+  ready();
+};
 $("create").onclick = () => {
   creds = null;
   connect(true);
@@ -412,6 +500,7 @@ function renderTiming() {
   $("fsTimingValue").textContent = `${timingDelayMs > 0 ? "+" : ""}${timingDelayMs} ms`;
 }
 function setTiming(value) {
+  if (controllerOnly()) return status("Controller-only screens do not need video timing calibration.");
   timingDelayMs = normalizeDelay(value);
   try {
     localStorage.setItem("backseatTimingDelayMs", String(timingDelayMs));
@@ -503,10 +592,10 @@ setInterval(() => {
 // enough actual browser-buffered media. Avoid falsely calling a 60s target a
 // guaranteed managed cache: <video> controls its own buffering policy.
 setInterval(() => {
-  if (sharedMode && !media) {
+  if (!controllerOnly() && sharedMode && !media) {
     $("bufferPlan").textContent = `Waiting for video metadata from companion: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. If this persists, the movie may require MP4 faststart remuxing or H.264/AAC conversion.`;
   }
-  if (sharedMode && media) {
+  if (!controllerOnly() && sharedMode && media) {
     const seconds = bufferedSecondsAhead(v.buffered, v.currentTime);
     $("bufferedAhead").textContent =
       `Browser buffer: ${seconds.toFixed(1)}s ahead; 60s desired window (browser-controlled)`;
@@ -516,7 +605,7 @@ setInterval(() => {
     if (playbackAuthorized && !prepared && connected)
       recoverReadiness();
   }
-  if (connected && media && state && ws?.readyState === 1) {
+  if (!controllerOnly() && connected && media && state && ws?.readyState === 1) {
     const metrics = makePlaybackTelemetry({
       positionSeconds: v.currentTime,
       durationSeconds: v.duration,
@@ -542,6 +631,10 @@ function renderPeerPositions() {
   const roomMs = state ? targetTime(state, nowServer) * 1000 : null;
   const list = [];
   for (const p of peers) {
+    if (p.role === "controller") {
+      list.push(`${p.name}${p.id === id ? " (this screen)" : ""}: controller only · no movie playback`);
+      continue;
+    }
     const projected = p.online
       ? projectPeerTelemetry(p.playback, nowServer, p.media?.duration) : null;
     const age = projected ? `${Math.round(projected.ageMs)}ms old` : "not reporting";
@@ -579,7 +672,7 @@ function renderPeerPositions() {
     : "Waiting for a synchronized room";
 }
 setInterval(() => {
-  if (!connected || !state) return;
+  if (!connected || !state || controllerOnly()) return;
   const drift = localTarget() - v.currentTime;
   const c = correction(drift);
   if (
