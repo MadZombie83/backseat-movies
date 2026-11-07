@@ -1,6 +1,8 @@
 package com.backseatmovies.player;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.pm.PackageManager;
 import android.content.ActivityNotFoundException;
 import android.content.res.ColorStateList;
 import android.content.Intent;
@@ -49,6 +51,7 @@ public final class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> pendingFiles;
     private String connectedOrigin;
+    private OfflineConnections offlineConnections;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -107,6 +110,20 @@ public final class MainActivity extends Activity {
         status.setText("Start the companion on your laptop, then enter its LAN address.");
         status.setTextColor(getColor(R.color.brand_text_secondary));
         content.addView(status);
+
+        offlineConnections = new OfflineConnections(this, status);
+        Button localWifi = new Button(this);
+        localWifi.setText("Offline connection options (experimental)");
+        localWifi.setTextColor(getColor(R.color.brand_navy));
+        localWifi.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
+        localWifi.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Internet-free local connections")
+                .setMessage(offlineConnections.describeCapabilities())
+                .setPositiveButton("Create local Wi-Fi", (dialog, which) -> offlineConnections.startHotspot())
+                .setNeutralButton("Stop local Wi-Fi", (dialog, which) -> offlineConnections.stopHotspot())
+                .setNegativeButton("Close", null)
+                .show());
+        content.addView(localWifi);
 
         player = new WebView(this);
         player.setBackgroundColor(getColor(R.color.brand_navy));
@@ -269,7 +286,15 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (offlineConnections != null)
+            offlineConnections.permissionsReturned(requestCode, grantResults);
+    }
+
+    @Override
     protected void onDestroy() {
+        if (offlineConnections != null) offlineConnections.stopHotspot();
         if (pendingFiles != null) {
             pendingFiles.onReceiveValue(null);
             pendingFiles = null;
