@@ -230,10 +230,9 @@ export function createApp({
           // A streaming screen may only report Ready after the browser has
           // enough contiguous decoded media to start safely.
           if (!member.media ||
-              (member.streaming && (member.bufferAheadMs ?? 0) < Math.min(
-                5000, Math.max(0, (member.media?.duration ?? 0) * 1000 -
-                member.positionMs))
-              ) - 150))
+              (member.streaming && (member.bufferAheadMs ?? 0) + 150 <
+                Math.min(5000, Math.max(0,
+                  member.media.duration * 1000 - member.positionMs))))
             member.ready = false;
           if (!member.ready) pause(room, "A screen is not ready");
           broadcast(room);
