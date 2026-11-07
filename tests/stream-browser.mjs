@@ -36,17 +36,26 @@ try {
     assert.equal(await page.locator("#file").inputValue(), "");
   }
   const [parent, child] = pages;
+  // A previously chosen local file must never prevent the newly announced
+  // companion-shared movie from becoming the source on this screen.
+  await parent.locator("#file").setInputFiles(filename);
   await parent.locator("#create").click();
   await parent.waitForFunction(() => document.querySelector("#code").value.length === 6);
   await parent.waitForFunction(() => document.querySelector("video").duration >= 44);
   assert.match(await parent.locator("#media").textContent(), /Streaming: family-movie.mp4/);
+  assert.equal(await parent.locator("#file").inputValue(), "");
+  assert.match(await parent.locator("#sharedStatus").textContent(),
+    /Shared movie decoded:/);
   assert.match(await parent.locator("#movieTime").textContent(),
     /00:00:00\.\d{3} \/ 00:00:45\.\d{3}/);
   assert.match(await parent.locator("#bufferPlan").textContent(), /60-second/);
+  await child.locator("#file").setInputFiles(filename);
   await child.locator("#code").fill(await parent.locator("#code").inputValue());
   await child.locator("#join").click();
   await child.waitForFunction(() => document.querySelector("video").duration >= 44);
   assert.match(await child.locator("#media").textContent(), /Streaming: family-movie.mp4/);
+  assert.match(await child.locator("#sharedStatus").textContent(),
+    /Shared movie decoded:/);
   for (const page of pages) {
     assert.equal(await page.locator("#file").inputValue(), "");
     await page.locator("#prepare").click();
