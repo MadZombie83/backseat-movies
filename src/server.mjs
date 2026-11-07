@@ -221,6 +221,9 @@ export function createApp({
               ? { size: m.media.size, duration: m.media.duration }
               : null;
           member.streaming = m.streaming === true;
+          member.positionMs = Number.isSafeInteger(m.positionMs) &&
+            m.positionMs >= 0 && m.positionMs <= 604800000
+            ? m.positionMs : Math.round(room.state.position * 1000);
           member.bufferAheadMs = Number.isFinite(m.bufferedAheadMs) &&
             m.bufferedAheadMs >= 0 && m.bufferedAheadMs <= 600000
             ? Math.round(m.bufferedAheadMs) : null;
@@ -229,7 +232,7 @@ export function createApp({
           if (!member.media ||
               (member.streaming && (member.bufferAheadMs ?? 0) < Math.min(
                 5000, Math.max(0, (member.media?.duration ?? 0) * 1000 -
-                (room.state.position * 1000))
+                member.positionMs))
               ) - 150))
             member.ready = false;
           if (!member.ready) pause(room, "A screen is not ready");
@@ -288,11 +291,15 @@ export function createApp({
                   !p.ready ||
                   !p.media ||
                   p.media.size !== base.size ||
-                  Math.abs(p.media.duration - base.duration) > 0.5,
+                  Math.abs(p.media.duration - base.duration) > 0.5 ||
+                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < Math.min(
+                    5000, Math.max(0,
+                      p.media.duration * 1000 - m.position * 1000)
+                  )),
               ))
           )
             return fail(
-              "Every screen must be connected, prepared, and have matching movie size and duration",
+              "Every screen must be connected, prepared, buffered for startup, and have matching movie size and duration",
             );
           room.state = {
             seq: room.state.seq + 1,
