@@ -44,9 +44,11 @@ jobs:
         run: npm run ${{ matrix.command }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify package and generate SHA-256 manifest
+        run: node desktop/scripts/verify-artifacts.mjs ${{ matrix.label }} desktop/dist
       - uses: actions/upload-artifact@v7
         with:
           name: backseat-movies-${{ matrix.label }}-experimental
           path: desktop/dist/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
