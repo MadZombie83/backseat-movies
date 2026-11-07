@@ -216,3 +216,45 @@ summary {
   left: 18px;
   font-size: 16px;
 }
+
+
+/* Compact always-available timing overlay for phone playback. */
+.syncFloat { display: none; }
+.smallnote { color: #a9c4df; font-size: 13px; }
+#peerPlayback { font-variant-numeric: tabular-nums; }
+#peerPlayback li { padding: 5px; }
+.screen.is-fullscreen .syncFloat {
+  position: absolute;
+  display: block;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  width: min(330px, 92vw);
+  padding: 9px 11px;
+  background: #07192cda;
+  border: 1px solid #447295;
+  border-radius: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.syncFloatControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+}
+.syncFloatControls button {
+  font-size: 12px;
+  min-height: 38px;
+  padding: 7px 8px;
+  margin: 3px 0;
+}
+#fsPeerPlayback { max-height: 60px; overflow-y: auto; }
+#fsPeerPlayback div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) {
+  .screen.is-fullscreen .syncFloat { right: 5px; bottom: 5px; width: min(290px, 88vw); font-size: 11px; }
+  .syncFloatControls button { padding: 6px; }
+  .screen.is-fullscreen .movieclock { bottom: auto; top: 66px; left: 8px; font-size: 13px; }
+}
