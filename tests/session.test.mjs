@@ -291,3 +291,74 @@ test("desktop picker changes movie source for joined playback screens", async (t
   assert.match(changed.sharedMovie.url, /\/stream\//);
   assert.equal(changed.players[0].role, "controller");
 });
+
+
+test("parent can resume remaining screens after explicitly removing an offline player", async (t) => {
+  const app = createApp();
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const parent = await client(url, { create: true, name: "Kubuntu" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  const fire = await client(url, { code: welcome.code, name: "Fire Dad" });
+  const fireWelcome = await fire.wait((m) => m.type === "welcome");
+  t.after(() => {
+    parent.ws.terminate(); fire.ws.terminate();
+    app.wss.close(); app.server.close();
+  });
+  for (const c of [parent, fire])
+    c.send({ type: "ready", ready: true,
+      media: { size: 888, duration: 120 } });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.length === 2 && m.players.every((p) => p.ready));
+
+  fire.ws.close();
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.name === "Fire Dad" && !p.online));
+
+  parent.send({ type: "command", action: "play", position: 30 });
+  const rejected = await parent.wait((m) => m.type === "error" &&
+    m.message.startsWith("Cannot resume:"));
+  assert.match(rejected.message, /Fire Dad: disconnected/);
+
+  parent.send({ type: "remove-offline", to: fireWelcome.id });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.length === 1 && m.players[0].name === "Kubuntu");
+  parent.send({ type: "command", action: "play", position: 30 });
+  const resumed = await parent.wait((m) => m.type === "state" && m.state.playing);
+  assert.equal(resumed.state.position, 30);
+});
+
+test("restart rejection names an underbuffered screen, and accepts recovery telemetry", async (t) => {
+  const app = createApp();
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const parent = await client(`ws://127.0.0.1:${app.server.address().port}`,
+    { create: true, name: "Kubuntu", role: "controller" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  const player = await client(`ws://127.0.0.1:${app.server.address().port}`,
+    { code: welcome.code, name: "Fire Mom" });
+  t.after(() => {
+    parent.ws.terminate(); player.ws.terminate();
+    app.wss.close(); app.server.close();
+  });
+  player.send({ type: "ready", ready: true, streaming: true,
+    media: { size: 1234, duration: 120 },
+    positionMs: 30000, bufferedAheadMs: 2700 });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.name === "Fire Mom" && p.ready));
+  player.send({ type: "telemetry", positionMs: 30000, rate: 1,
+    paused: true, buffering: false, bufferedAheadMs: 400 });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.name === "Fire Mom" && p.bufferAheadMs === 400));
+  parent.send({ type: "command", action: "play", position: 30 });
+  const blocked = await parent.wait((m) => m.type === "error" &&
+    m.message.startsWith("Cannot resume:"));
+  assert.match(blocked.message, /Fire Mom: buffered 0\.4s/);
+
+  player.send({ type: "telemetry", positionMs: 30000, rate: 1,
+    paused: true, buffering: false, bufferedAheadMs: 2700 });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.some((p) => p.name === "Fire Mom" && p.bufferAheadMs === 2700));
+  parent.send({ type: "command", action: "play", position: 30 });
+  const playing = await parent.wait((m) => m.type === "state" && m.state.playing);
+  assert.equal(playing.state.position, 30);
+});
