@@ -14,6 +14,7 @@ const assets = new Map(
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
     "frame-diagnostics.mjs",
+    "precision-metrics.mjs",
     "style.css",
     "sw.js",
     "manifest.webmanifest",
