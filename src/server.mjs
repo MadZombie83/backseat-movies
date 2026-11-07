@@ -327,14 +327,14 @@ export function createApp({
                 requiredStartupSeconds(member.positionMs / 1000,
                   member.media.duration) * 1000))
             member.ready = false;
-          if (!member.ready) pause(room, "A playback screen is not ready");
+          if (!member.ready) pause(room, `${member.name} needs preparation or buffer recovery`);
           broadcast(room);
         } else if (m.type === "buffer") {
           if (member.role === "controller") return;
           member.ready = false;
           pause(
             room,
-            "A screen is buffering; wait until ready, then parent presses Play",
+            `${member.name} is buffering; wait until ready, then parent presses Play`,
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
@@ -367,6 +367,18 @@ export function createApp({
           const peer = room.members.get(m.to);
           if (peer && JSON.stringify(m.data).length < 10000)
             send(peer.ws, { type: "signal", from: member.id, data: m.data });
+        } else if (m.type === "remove-offline") {
+          if (member.id !== room.host) return fail("Only the parent can remove a disconnected screen");
+          const stale = room.members.get(m.to);
+          if (!stale || stale.id === room.host || stale.ws) {
+            return fail("That screen is no longer disconnected");
+          }
+          // A disconnected participant remains in the room temporarily for
+          // reconnect. Only a deliberate parent action excludes it from the
+          // all-players-ready Play gate. Revokes its previous stream token.
+          room.members.delete(stale.id);
+          room.touched = now();
+          broadcast(room);
         } else if (m.type === "command") {
           if (member.id !== room.host)
             return fail("Only the parent screen controls playback");
@@ -376,24 +388,32 @@ export function createApp({
           )
             return fail("Invalid playback command");
           const players = [...room.members.values()].filter((p) => p.role !== "controller"),
-            base = players[0]?.media;
-          if (
-            m.action === "play" &&
-            (players.length === 0 || !base ||
-              players.some(
-                (p) =>
-                  !p.ws ||
-                  !p.ready ||
-                  !p.media ||
+            base = players.find((p) => p.media)?.media;
+          if (m.action === "play") {
+            const problems = [];
+            if (!players.length) problems.push("No playback screens joined");
+            for (const p of players) {
+              const device = p.name.replace(/[<>]/g, "").slice(0, 30) || "Screen";
+              if (!p.ws) {
+                problems.push(`${device}: disconnected (parent can remove offline screen)`);
+              } else if (!p.media) {
+                problems.push(`${device}: movie not loaded; tap Prepare`);
+              } else if (!base ||
                   p.media.size !== base.size ||
-                  Math.abs(p.media.duration - base.duration) > 0.5 ||
-                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < requiredStartupSeconds(m.position,
-                    p.media.duration) * 1000),
-              ))
-          )
-            return fail(
-              "Every screen must be connected, prepared, buffered for startup, and have matching movie size and duration",
-            );
+                  Math.abs(p.media.duration - base.duration) > 0.5) {
+                problems.push(`${device}: movie does not match other players`);
+              } else if (!p.ready) {
+                problems.push(`${device}: needs preparation or buffer recovery`);
+              } else if (p.streaming) {
+                const needed = requiredStartupSeconds(m.position, p.media.duration);
+                if (needed === null ||
+                    (p.bufferAheadMs ?? 0) + 150 < needed * 1000) {
+                  problems.push(`${device}: buffered ${((p.bufferAheadMs ?? 0) / 1000).toFixed(1)}s, need ${(needed ?? 2).toFixed(1)}s at restart`);
+                }
+              }
+            }
+            if (problems.length) return fail("Cannot resume: " + problems.join("; "));
+          }
           room.state = {
             seq: room.state.seq + 1,
             position: m.position,
@@ -425,7 +445,7 @@ export function createApp({
             m.playback = null;
           }
           pause(room, "Shared movie source disconnected; choose another source");
-        } else pause(room, "A screen disconnected");
+        } else pause(room, `${member.name} disconnected`);
         broadcast(room);
       }
     });
