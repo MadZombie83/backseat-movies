@@ -287,7 +287,7 @@ function useSharedMovie() {
   sharedMode = true;
   v.src = sharedMovie.url;
   v.load();
-  $("media").textContent = `Streaming: ${sharedMovie.name} · ${sharedMovie.size} bytes`;
+  $("media").textContent = `Streaming: ${sharedMovie.name} · ${sharedMovie.size} bytes · awaiting playable metadata`;
   $("bufferedAhead").hidden = false;
   $("bufferPlan").hidden = false;
   status("Movie connected. Buffering begins immediately; tap Prepare to authorize playback.");
@@ -356,6 +356,13 @@ $("prepare").onclick = async () => {
       ? `Shared movie is announced, but the video has not loaded: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. Check the movie format or try a faststart MP4.`
       : "Select a playable movie first.");
   }
+  status("Preparing playback permission and shared movie buffer…");
+  let pending = true;
+  const watchdog = setTimeout(() => {
+    if (pending) status(
+      `Video is still waiting for playable data (readyState=${v.readyState}, networkState=${v.networkState}). This may be a codec or MP4 file-layout issue.`,
+    );
+  }, 7000);
   try {
     await v.play();
     v.pause();
@@ -368,6 +375,9 @@ $("prepare").onclick = async () => {
       : "Playback authorized. Waiting for at least 5 seconds of browser-buffered video…");
   } catch (err) {
     status("Playback was blocked: " + err.message);
+  } finally {
+    pending = false;
+    clearTimeout(watchdog);
   }
 };
 $("create").onclick = () => {
@@ -492,6 +502,9 @@ setInterval(() => {
 // enough actual browser-buffered media. Avoid falsely calling a 60s target a
 // guaranteed managed cache: <video> controls its own buffering policy.
 setInterval(() => {
+  if (sharedMode && !media) {
+    $("bufferPlan").textContent = `Waiting for video metadata from companion: networkState=${v.networkState}, readyState=${v.readyState}, error=${v.error?.code ?? "none"}. If this persists, the movie may require MP4 faststart remuxing or H.264/AAC conversion.`;
+  }
   if (sharedMode && media) {
     const seconds = bufferedSecondsAhead(v.buffered, v.currentTime);
     $("bufferedAhead").textContent =
