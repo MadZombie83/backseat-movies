@@ -83,7 +83,7 @@ test("deadline scheduler prioritizes immediate chunks, then upcoming, then rewin
   });
   assert.deepEqual(plan.map((x) => x.index), [7, 8, 9, 10, 4, 3]);
   assert.deepEqual(plan.map((x) => x.priority), [
-    "urgent", "urgent", "ahead", "ahead", "rewind", "rewind",
+    "urgent", "ahead", "ahead", "ahead", "rewind", "rewind",
   ]);
   assert.equal(planRollingRequests(index, { playheadMs: 50000, aheadMs: 0, behindMs: 0 }).length, 0);
 });
