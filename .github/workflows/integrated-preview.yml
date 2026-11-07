@@ -22,10 +22,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - name: Stage existing Android shell from draft PR 2
+      - name: Stage Android shell with offline Wi-Fi probe from draft PR 12
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin feature/android-standalone-client
+          git fetch --no-tags --depth=1 origin feature/android-offline-radio-probe
           git restore --source=FETCH_HEAD -- android-client
           test -f android-client/app/build.gradle
       - uses: actions/setup-java@v6
@@ -67,10 +67,10 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
-      - name: Stage existing Linux desktop shell from draft PR 3
+      - name: Stage verified Linux desktop shell from draft PR 14
         shell: bash
         run: |
-          git fetch --no-tags --depth=1 origin feature/desktop-standalone-host
+          git fetch --no-tags --depth=1 origin feature/package-artifact-verification
           git restore --source=FETCH_HEAD -- desktop
           test -f desktop/scripts/stage.mjs
       - uses: actions/setup-node@v7
