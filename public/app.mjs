@@ -1,5 +1,6 @@
 import { setupDisplayControls } from "./display.mjs";
 import { framePresentationOffsetMs, medianFrameOffset, describeFrameOffset } from "./frame-diagnostics.mjs";
+import { summarizeClockSamples, summarizeFrameEstimates, describePrecision } from "./precision-metrics.mjs";
 import {
   VERSION,
   clockSample,
@@ -114,7 +115,7 @@ function connect(create = false) {
     }
     if (m.type === "pong") {
       lastPong = performance.now();
-      samples.push(clockSample(m.t0, m.server, lastPong));
+      samples.push({ ...clockSample(m.t0, m.server, lastPong), receivedAtMs: lastPong });
       samples = samples.slice(-20);
       offset = bestClock(samples).offset;
     }
@@ -469,6 +470,7 @@ async function receiveSignal(m) {
 // display time, not actual light emission or audio-speaker latency.
 // Never use it to change the existing playback correction policy.
 const frameStatus = $("frameDiagnostics");
+const precisionStatus = $("precisionDiagnostics");
 const frameSamples = [];
 let lastFrameAt = -Infinity;
 if (typeof v.requestVideoFrameCallback === "function") {
@@ -505,6 +507,15 @@ if (typeof v.requestVideoFrameCallback === "function") {
   frameStatus.textContent =
     "Frame presentation: unavailable in this browser (manual 5 ms timing remains available).";
 }
+// Inspect estimated clock quality without feeding these estimates into the
+// existing, proven playback controller. No 5 ms physical frame guarantee.
+setInterval(() => {
+  precisionStatus.textContent = "Timing quality: " +
+    describePrecision(
+      summarizeClockSamples(samples, performance.now()),
+      summarizeFrameEstimates(frameSamples),
+    );
+}, 1000);
 const capabilities = {
   secureContext: isSecureContext,
   serviceWorker: "serviceWorker" in navigator,
@@ -541,6 +552,10 @@ $("download").onclick = () => {
             capabilities,
             logs,
             clock: bestClock(samples),
+            precision: {
+              clock: summarizeClockSamples(samples, performance.now()),
+              frames: summarizeFrameEstimates(frameSamples),
+            },
             timingDelayMs,
             drift: state ? localTarget() - v.currentTime : null,
           },
