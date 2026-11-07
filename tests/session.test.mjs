@@ -89,3 +89,104 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   a.send({ type: "signal", to: wb.id, data: { type: "offer", sdp: "probe" } });
   assert.equal((await rejoin.wait((m) => m.type === "signal")).from, wa.id);
 });
+
+
+test("room broadcasts each device's millisecond playback with server timestamps", async (t) => {
+  const app = createApp();
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+  });
+  const add = async (hello) => {
+    const c = await client(url, hello);
+    clients.push(c);
+    return c;
+  };
+  const parent = await add({ create: true, name: "Galaxy" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  const child = await add({ code: welcome.code, name: "Fire" });
+  await child.wait((m) => m.type === "welcome");
+
+  parent.send({
+    type: "telemetry", positionMs: 1234567,
+    rate: 1.005, paused: false, buffering: false,
+    bufferedAheadMs: 52000, clockRttMs: 3.47, drift: 0.012,
+  });
+  const snapshot = await child.wait((m) =>
+    m.type === "state" && m.players.some(
+      (p) => p.name === "Galaxy" && p.playback?.positionMs === 1234567
+    ),
+  );
+  const sample = snapshot.players.find((p) => p.name === "Galaxy").playback;
+  assert.equal(sample.positionMs, 1234567);
+  assert.equal(sample.bufferedAheadMs, 52000);
+  assert.equal(sample.rate, 1.005);
+  assert.equal(sample.clockRttMs, 3.5);
+  assert.ok(Number.isFinite(sample.serverAtMs));
+  assert.equal(typeof sample.serverAtMs, "number");
+
+  // Never let a connected client inject a non-finite or oversized position.
+  parent.send({
+    type: "telemetry", positionMs: 9999999999999,
+    rate: 99, paused: false, buffering: false,
+    bufferedAheadMs: -1,
+  });
+  const next = await child.wait((m) =>
+    m.type === "state" && m.players.some((p) =>
+      p.name === "Galaxy" && p.playback?.positionMs === 1234567),
+  );
+  assert.equal(next.players.find((p) => p.name === "Galaxy").playback.positionMs, 1234567);
+  parent.ws.close();
+  const disconnected = await child.wait((m) =>
+    m.type === "state" &&
+    m.players.some((p) => p.name === "Galaxy" && !p.online),
+  );
+  assert.equal(disconnected.players.find((p) => p.name === "Galaxy").playback, null);
+});
+
+test("shared source startup rejects ready clients lacking enough buffered media", async (t) => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "backseat-prebuffer-"));
+  const filename = join(dir, "movie.mp4");
+  writeFileSync(filename, Buffer.alloc(65536, 1));
+  const app = createApp({ sharedMoviePath: filename });
+  await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const parent = await client(url, { create: true, name: "Parent" });
+  clients.push(parent);
+  await parent.wait((m) => m.type === "welcome");
+  parent.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 65536, duration: 60 }, positionMs: 0,
+    bufferedAheadMs: 1500,
+  });
+  const notReady = await parent.wait((m) =>
+    m.type === "state" && m.players.length === 1 &&
+    m.players[0].streaming && !m.players[0].ready,
+  );
+  assert.equal(notReady.players[0].bufferAheadMs, 1500);
+  parent.send({
+    type: "ready", ready: true, streaming: true,
+    media: { size: 65536, duration: 60 }, positionMs: 0,
+    bufferedAheadMs: 6100,
+  });
+  await parent.wait((m) => m.type === "state" && m.players[0].ready === true);
+  parent.send({ type: "command", action: "play", position: 0 });
+  const playing = await parent.wait((m) =>
+    m.type === "state" && m.state.playing === true,
+  );
+  assert.equal(playing.state.position, 0);
+});

@@ -72,7 +72,7 @@ test("deadline scheduler prioritizes immediate chunks, then upcoming, then rewin
     offset: i * 200,
     length: 200,
   }));
-  assert.equal(DEFAULT_AHEAD_MS, 300000);
+  assert.equal(DEFAULT_AHEAD_MS, 60000);
   const plan = planRollingRequests(index, {
     playheadMs: 50000,
     aheadMs: 60000,

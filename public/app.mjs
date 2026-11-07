@@ -1,4 +1,9 @@
-import { setupDisplayControls } from "./display.mjs";
+import { setupDisplayControls, formatMovieTime } from "./display.mjs";
+import {
+  bufferedSecondsAhead, hasStartupBuffer, makePlaybackTelemetry,
+  projectPeerTelemetry, STREAM_CACHE_TARGET_SECONDS,
+  STREAM_START_BUFFER_SECONDS, TELEMETRY_INTERVAL_MS,
+} from "./playback-metrics.mjs";
 import {
   VERSION,
   clockSample,
@@ -57,8 +62,16 @@ const status = (t) => {
 const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
+const currentBufferedAheadMs = () =>
+  Math.round(bufferedSecondsAhead(v.buffered, v.currentTime) * 1000);
+const bufferedAt = (positionSeconds) =>
+  hasStartupBuffer(v.buffered, positionSeconds, v.duration, v.readyState);
 const ready = () => {
-  send({ type: "ready", ready: prepared, media });
+  send({
+    type: "ready", ready: prepared, media, streaming: sharedMode,
+    bufferedAheadMs: currentBufferedAheadMs(),
+    positionMs: Math.round(v.currentTime * 1000),
+  });
   display.refresh();
 };
 function save() {
@@ -147,6 +160,14 @@ function connect(create = false) {
           v.playbackRate = 1;
           if (media) v.currentTime = Math.min(localTarget(), v.duration || 0);
         } else schedulePlay();
+        // A seek outside cached media invalidates the previous preparation.
+        // The new range needs time to download before the parent restarts.
+        if (sharedMode && media && state.reason === "seek" &&
+            !bufferedAt(localTarget())) {
+          prepared = false;
+          ready();
+          status("Seeking shared movie. Buffering the new position…");
+        }
         display.refresh();
         status(
           autoplayBlocked
@@ -254,12 +275,14 @@ function useSharedMovie() {
   v.load();
   $("media").textContent = `Streaming: ${sharedMovie.name} · ${sharedMovie.size} bytes`;
   $("bufferedAhead").hidden = false;
-  status("Movie connected. Tap Prepare on this screen.");
+  $("bufferPlan").hidden = false;
+  status("Movie connected. Buffering begins immediately; tap Prepare to authorize playback.");
 }
 $("useShared").onclick = useSharedMovie;
 $("file").onchange = () => {
   sharedMode = false;
   $("bufferedAhead").hidden = true;
+  $("bufferPlan").hidden = true;
   prepared = false;
   playbackAuthorized = false;
   autoplayBlocked = false;
@@ -300,11 +323,13 @@ $("prepare").onclick = async () => {
   try {
     await v.play();
     v.pause();
-    prepared = true;
     playbackAuthorized = true;
     autoplayBlocked = false;
+    prepared = !sharedMode || bufferedAt(v.currentTime);
     ready();
-    status("This screen is prepared. Parent can start when everyone is ready.");
+    status(prepared
+      ? "This screen is prepared. Parent can start when everyone is ready."
+      : "Playback authorized. Waiting for at least 5 seconds of browser-buffered video…");
   } catch (err) {
     status("Playback was blocked: " + err.message);
   }
@@ -337,6 +362,7 @@ function renderTiming() {
     timingDelayMs === 0
       ? "No timing adjustment"
       : `${Math.abs(timingDelayMs)} ms ${timingDelayMs > 0 ? "later" : "earlier"}`;
+  $("fsTimingValue").textContent = `${timingDelayMs > 0 ? "+" : ""}${timingDelayMs} ms`;
 }
 function setTiming(value) {
   timingDelayMs = normalizeDelay(value);
@@ -356,6 +382,8 @@ $("timing").oninput = () => setTiming(Number($("timing").value));
 $("earlier").onclick = () => setTiming(timingDelayMs - 5);
 $("later").onclick = () => setTiming(timingDelayMs + 5);
 $("timingReset").onclick = () => setTiming(0);
+$("fsEarlier").onclick = () => setTiming(timingDelayMs - 5);
+$("fsLater").onclick = () => setTiming(timingDelayMs + 5);
 renderTiming();
 $("volume").oninput = () => {
   v.volume = Number($("volume").value);
@@ -394,7 +422,8 @@ function recoverReadiness() {
     playbackAuthorized &&
     media &&
     connected &&
-    v.readyState >= 3
+    v.readyState >= 3 &&
+    (!sharedMode || bufferedAt(v.currentTime))
   ) {
     prepared = true;
     ready();
@@ -421,24 +450,79 @@ setInterval(() => {
     }
     send({ type: "ping", t0: performance.now() });
   }
-  if (sharedMode && media) {
-    let ahead = 0;
-    for (let i = 0; i < v.buffered.length; i++)
-      if (v.buffered.start(i) <= v.currentTime &&
-          v.buffered.end(i) >= v.currentTime) {
-        ahead = v.buffered.end(i) - v.currentTime;
-        break;
-      }
-    $("bufferedAhead").textContent =
-      `Browser video buffer: ${ahead.toFixed(1)} seconds ahead (managed by browser, not a peer cache)`;
-  }
-  if (connected && state)
-    send({
-      type: "telemetry",
-      drift: localTarget() - v.currentTime,
-      timingDelayMs,
-    });
 }, 1000);
+
+// Send position samples 4×/sec, and continuously verify that Prepare has
+// enough actual browser-buffered media. Avoid falsely calling a 60s target a
+// guaranteed managed cache: <video> controls its own buffering policy.
+setInterval(() => {
+  if (sharedMode && media) {
+    const seconds = bufferedSecondsAhead(v.buffered, v.currentTime);
+    $("bufferedAhead").textContent =
+      `Browser buffer: ${seconds.toFixed(1)}s ahead; 60s desired window (browser-controlled)`;
+    $("bufferPlan").textContent = prepared
+      ? `Ready after ≥${STREAM_START_BUFFER_SECONDS}s playable video. Streaming toward a ${STREAM_CACHE_TARGET_SECONDS}s target; browser may buffer less or more.`
+      : `Preparing: ${seconds.toFixed(1)}s of ${STREAM_START_BUFFER_SECONDS}s required to start (or remaining movie length).`;
+    if (playbackAuthorized && !prepared && connected)
+      recoverReadiness();
+  }
+  if (connected && media && state && ws?.readyState === 1) {
+    const metrics = makePlaybackTelemetry({
+      positionSeconds: v.currentTime,
+      durationSeconds: v.duration,
+      rate: v.playbackRate,
+      paused: v.paused,
+      seeking: v.seeking,
+      readyState: v.readyState,
+      buffered: v.buffered,
+      timingDelayMs,
+      clockRttMs: bestClock(samples)?.rtt ?? null,
+    });
+    if (metrics) send({
+      type: "telemetry",
+      ...metrics,
+      drift: localTarget() - v.currentTime,
+    });
+  }
+  if (connected) renderPeerPositions();
+}, TELEMETRY_INTERVAL_MS);
+
+function renderPeerPositions() {
+  const nowServer = performance.now() + offset;
+  const roomMs = state ? targetTime(state, nowServer) * 1000 : null;
+  const list = [];
+  for (const p of peers) {
+    const projected = p.online
+      ? projectPeerTelemetry(p.playback, nowServer, p.media?.duration) : null;
+    const age = projected ? `${Math.round(projected.ageMs)}ms old` : "not reporting";
+    const position = projected
+      ? formatMovieTime(projected.positionMs / 1000) : "--:--:--.---";
+    const relative = projected && roomMs !== null
+      ? projected.positionMs - roomMs : null;
+    const deviation = relative === null ? ""
+      : ` · ${relative >= 0 ? "+" : ""}${Math.round(relative)}ms vs room`;
+    const statusText = !p.online ? "offline" :
+      !projected ? "waiting/stale" : projected.buffering ? "buffering" :
+      projected.paused ? "paused" : "playing";
+    const bufferLabel = projected
+      ? ` · buffer ${(projected.bufferedAheadMs / 1000).toFixed(1)}s` : "";
+    const label = `${p.name}${p.id === id ? " (this screen)" : ""}: ${position} · ${statusText}${deviation}${bufferLabel} · ${age}`;
+    list.push(label);
+  }
+  $("peerPlayback").replaceChildren(...list.map((label) => {
+    const li = document.createElement("li");
+    li.textContent = label;
+    return li;
+  }));
+  $("fsPeerPlayback").replaceChildren(...list.map((label) => {
+    const div = document.createElement("div");
+    div.textContent = label;
+    return div;
+  }));
+  $("fsSyncStatus").textContent = state
+    ? `Room ${formatMovieTime(roomMs / 1000)} · network RTT ${(bestClock(samples)?.rtt ?? 0).toFixed(1)}ms`
+    : "Waiting for a synchronized room";
+}
 setInterval(() => {
   if (!connected || !state) return;
   const drift = localTarget() - v.currentTime;

@@ -15,6 +15,7 @@ const assets = new Map(
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
     "rolling-cache.mjs",
+    "playback-metrics.mjs",
     "style.css",
     "sw.js",
     "manifest.webmanifest",
@@ -97,6 +98,9 @@ export function createApp({
       ready: m.ready,
       media: m.media,
       drift: m.drift,
+      playback: m.ws?.readyState === WebSocket.OPEN ? (m.playback || null) : null,
+      bufferAheadMs: m.bufferAheadMs ?? null,
+      streaming: !!m.streaming,
     })),
     host: r.host,
     code: r.code,
@@ -187,6 +191,8 @@ export function createApp({
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
           member.ws = ws;
           member.ready = false;
+          member.playback = null;
+          member.bufferAheadMs = null;
           room.touched = now();
           pause(room, "A screen joined; prepare it, then parent presses Play");
           send(ws, {
@@ -214,7 +220,20 @@ export function createApp({
             Number.isFinite(m.media.duration)
               ? { size: m.media.size, duration: m.media.duration }
               : null;
-          if (!member.media) member.ready = false;
+          member.streaming = m.streaming === true;
+          member.positionMs = Number.isSafeInteger(m.positionMs) &&
+            m.positionMs >= 0 && m.positionMs <= 604800000
+            ? m.positionMs : Math.round(room.state.position * 1000);
+          member.bufferAheadMs = Number.isFinite(m.bufferedAheadMs) &&
+            m.bufferedAheadMs >= 0 && m.bufferedAheadMs <= 600000
+            ? Math.round(m.bufferedAheadMs) : null;
+          // A streaming screen may only report Ready after the browser has
+          // enough contiguous decoded media to start safely.
+          if (!member.media ||
+              (member.streaming && (member.bufferAheadMs ?? 0) + 150 <
+                Math.min(5000, Math.max(0,
+                  member.media.duration * 1000 - member.positionMs))))
+            member.ready = false;
           if (!member.ready) pause(room, "A screen is not ready");
           broadcast(room);
         } else if (m.type === "buffer") {
@@ -225,9 +244,29 @@ export function createApp({
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
-          member.drift = Number.isFinite(m.drift)
-            ? Math.round(m.drift * 1000)
-            : null;
+          member.drift = Number.isFinite(m.drift) && Math.abs(m.drift) <= 10
+            ? Math.round(m.drift * 1000) : null;
+          // The server timestamps receipt with its own monotonic clock.
+          // Client clocks are not trusted as a common time reference.
+          const valid =
+            Number.isSafeInteger(m.positionMs) && m.positionMs >= 0 &&
+            m.positionMs <= 604800000 &&
+            Number.isFinite(m.rate) && m.rate >= 0 && m.rate <= 2 &&
+            typeof m.paused === "boolean" &&
+            typeof m.buffering === "boolean" &&
+            Number.isSafeInteger(m.bufferedAheadMs) &&
+            m.bufferedAheadMs >= 0 && m.bufferedAheadMs <= 600000;
+          if (valid) {
+            member.playback = {
+              positionMs: m.positionMs, rate: m.rate, paused: m.paused,
+              buffering: m.buffering, bufferedAheadMs: m.bufferedAheadMs,
+              serverAtMs: now(),
+              clockRttMs: Number.isFinite(m.clockRttMs) &&
+                m.clockRttMs >= 0 && m.clockRttMs <= 10000
+                ? Math.round(m.clockRttMs * 10) / 10 : null,
+            };
+            member.bufferAheadMs = m.bufferedAheadMs;
+          }
         } else if (m.type === "signal") {
           const peer = room.members.get(m.to);
           if (peer && JSON.stringify(m.data).length < 10000)
@@ -251,11 +290,15 @@ export function createApp({
                   !p.ready ||
                   !p.media ||
                   p.media.size !== base.size ||
-                  Math.abs(p.media.duration - base.duration) > 0.5,
+                  Math.abs(p.media.duration - base.duration) > 0.5 ||
+                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < Math.min(
+                    5000, Math.max(0,
+                      p.media.duration * 1000 - m.position * 1000)
+                  )),
               ))
           )
             return fail(
-              "Every screen must be connected, prepared, and have matching movie size and duration",
+              "Every screen must be connected, prepared, buffered for startup, and have matching movie size and duration",
             );
           room.state = {
             seq: room.state.seq + 1,
@@ -276,6 +319,8 @@ export function createApp({
       if (member && member.ws === ws) {
         member.ws = null;
         member.ready = false;
+        member.playback = null;
+        member.bufferAheadMs = null;
         member.left = now();
         pause(room, "A screen disconnected");
         broadcast(room);
@@ -305,8 +350,18 @@ export function createApp({
     }
   }, 2000);
   timer.unref();
+  // Push small peer snapshots periodically, independently of the 2s
+  // heartbeat. 250ms client telemetry enables interactive shared diagnostics.
+  const telemetryTimer = setInterval(() => {
+    for (const room of rooms.values()) {
+      if ([...room.members.values()].some((m) => m.ws?.readyState === WebSocket.OPEN))
+        broadcast(room);
+    }
+  }, 300);
+  telemetryTimer.unref();
   server.on("close", () => {
     clearInterval(timer);
+    clearInterval(telemetryTimer);
     wss.close();
   });
   return { server, wss, rooms };

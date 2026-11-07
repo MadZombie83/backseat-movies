@@ -24,7 +24,7 @@
       <section>
         <h2>1 · Bring your movie</h2>
         <p>
-          Your movie stays on this device. Use the same file on every screen.
+          A shared movie automatically streams to joined screens when the companion offers one. Otherwise choose the same local file on each device.
         </p>
         <p id="sharedHelp">To stream from one computer, its companion can offer a configured movie to all connected screens. No extra copies are needed.</p>
         <button id="useShared" hidden>Use shared movie</button>
@@ -39,12 +39,21 @@
             class="movieclock"
             aria-label="Movie time"
             aria-live="off"
-            >00:00:00 / --:--:--</output
+            >00:00:00.000 / --:--:--.---</output
           >
           <div class="fullscreenbar">
             <button id="exitFullscreen">Exit fullscreen</button>
             <button id="fsPlay" hidden disabled>Play together</button>
             <button id="fsPause" hidden disabled>Pause everyone</button>
+          </div>
+          <div class="syncFloat" aria-label="Fullscreen timing calibration and peer positions">
+            <div id="fsSyncStatus">Waiting for playback telemetry</div>
+            <div id="fsPeerPlayback"></div>
+            <div class="syncFloatControls">
+              <button id="fsEarlier" type="button">Earlier 5 ms</button>
+              <strong id="fsTimingValue">0 ms</strong>
+              <button id="fsLater" type="button">Later 5 ms</button>
+            </div>
           </div>
         </div>
         <button id="prepare">Prepare this screen</button>
@@ -60,6 +69,7 @@
         </button>
         <p id="media">No movie selected</p>
         <p id="bufferedAhead" hidden aria-live="off"></p>
+        <p id="bufferPlan" hidden aria-live="off">Shared source: checking 5-second startup buffer · 60-second rolling target (browser-managed until segment caching is integrated)</p>
         <div class="settings">
           <label
             >My volume
@@ -125,6 +135,9 @@
         </div>
         <p id="pairing">Use this same page address on every device.</p>
         <ul id="players"></ul>
+        <h3>Live positions on every screen</h3>
+        <p class="smallnote">Position samples update about four times a second. Stale data is not presented as synchronized. These are player timestamps, not physical speaker/output measurements.</p>
+        <ul id="peerPlayback" aria-live="off"></ul>
       </section>
       <section>
         <h2>3 · Watch together</h2>

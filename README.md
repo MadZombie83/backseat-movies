@@ -2,7 +2,7 @@
 
 **One Movie. Every Screen. Together.**
 
-Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
+Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer currently runs the local companion; players can stream one configured movie from it or fall back to separate local files. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
 ## Run
 
@@ -40,6 +40,10 @@ The companion can run on a third computer while one Fire tablet acts as parent. 
 
 ## Experimental single-source movie streaming (draft)
 
+**New in the stacked startup/telemetry branch:** each screen preloads its shared source immediately on joining. After a user authorizes playback with **Prepare**, the streaming player waits for at least **5 seconds of contiguous browser-buffered media** (or the shorter remaining movie) before reporting ready. The parent can start when all screens are ready. A buffering/seek outside that window requires the affected player to become ready again. The desired rolling-cache lookahead is now **60 seconds**, with a short 10-second rewind window in the experimental chunk cache planner; however, native browser video buffering is still browser-controlled, and the independent chunk-cache core is **not yet connected to video delivery**. This does not promise an exact minute cached, a disk cache, or peer-to-peer transfer.
+
+All joined devices now transmit **millisecond media positions about four times per second**, with buffer-ahead, pause/buffering status, playback rate and clock RTT estimates. The room broadcasts a timestamped peer playback view roughly every 300ms; other screens project those recent samples and mark reports stale after 1.5 seconds. The movie clock displays `HH:MM:SS.mmm` and each fullscreen screen has its own Earlier/Later 5ms buttons and peer readout. **The precision is the HTML video currentTime timestamp, not guaranteed physical speaker or pixel alignment**.
+
 **This branch adds a first working step toward selecting a movie once.** The companion computer can serve a single, explicitly chosen local movie to all joined screens. A joined browser automatically loads the shared stream, with **no file picker or per-device movie copy**; the original per-device file picker remains available as a fallback.
 
 The movie source is currently set when starting the **Node companion**. For example:
@@ -58,7 +62,7 @@ npm start
 
 Create a room on one screen and join from another using the normal six-digit code. Each screen should display **Streaming: family-movie.mp4**, then tap **Prepare this screen**. Parent presses Play. Parent Pause and Seek continue to control the same authoritative room position. The companion streams **HTTP byte ranges** directly from disk on demand rather than uploading the file to a cloud or loading the complete file into RAM. Only joined, currently connected players receive an individual unguessable media-stream URL.
 
-**Limits:** This is LAN streaming over the existing companion, not yet an Android source server, Wi-Fi Direct, a local-only hotspot or a BitTorrent-style peer cache. Playback buffering is the browser's normal buffer, not the proposed 3–5-minute peer-assisted rolling cache. No transcoding: clients must already support the source codec/container (start with MP4/H.264/AAC). The person running the companion supplies the file path at launch; a native desktop/Android movie picker can be added after Codex reviews this proof. A restarted companion loses the room and its stream authorization. Any session member who can access the URL can read the selected movie; do not expose the companion to public networks or the internet. LAN HTTP does not encrypt streams, so this is not a public deployment feature.
+**Limits:** This is LAN streaming over the existing companion, not yet an Android source server, Wi-Fi Direct, a local-only hotspot or a BitTorrent-style peer cache. Playback buffering is the browser's normal buffer, not the planned one-minute peer-assisted rolling cache. No transcoding: clients must already support the source codec/container (start with MP4/H.264/AAC). The person running the companion supplies the file path at launch; a native desktop/Android movie picker can be added after Codex reviews this proof. A restarted companion loses the room and its stream authorization. Any session member who can access the URL can read the selected movie; do not expose the companion to public networks or the internet. LAN HTTP does not encrypt streams, so this is not a public deployment feature.
 
 Test with:
 
