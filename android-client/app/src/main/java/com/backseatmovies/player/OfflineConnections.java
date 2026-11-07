@@ -121,7 +121,7 @@ final class OfflineConnections {
                             activePassword = password.replaceAll("^\\\"|\\\"$", "");
                             showWifiQr.accept(activeSsid, activePassword);
                             status.setText("Offline Wi-Fi started (no Internet).\nNetwork: " + ssid
-                                    + "\nPassword: " + password
+                                    + "\nUse the QR dialog's Show password button for manual Wi-Fi setup."
                                     + "\nOther devices may join this Wi-Fi group. The movie/coordinator server is NOT hosted here yet. Tap Stop when finished.");
                         }
                     } catch (Exception exception) {

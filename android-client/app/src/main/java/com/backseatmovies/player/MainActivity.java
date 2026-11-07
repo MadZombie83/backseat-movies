@@ -36,14 +36,13 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 
 import java.net.URI;
-import java.util.Locale;
 
 /**
  * Standalone Android player shell for the existing Backseat Movies web app.
  *
  * This APK does NOT host a synchronization server. It connects to the
  * user's own companion server on a trusted local Wi-Fi network.
- * The WebView gets no JavaScript-to-native bridge.
+ * The WebView receives only the narrow movie-picker and connection-state bridge.
  */
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
@@ -68,6 +67,8 @@ public final class MainActivity extends Activity {
     private TextView compactStatus;
     private Button toggleConnections;
     private boolean setupExpanded = true;
+    private boolean roomConnected;
+    private boolean connectionFailed;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -198,7 +199,7 @@ public final class MainActivity extends Activity {
         player.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String requestedOrigin = originOf(request.getUrl().toString());
+                String requestedOrigin = InvitePolicy.originOf(request.getUrl().toString());
                 // Do not navigate to untrusted web pages inside the app.
                 return connectedOrigin == null || !connectedOrigin.equals(requestedOrigin);
             }
@@ -206,6 +207,8 @@ public final class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         android.webkit.WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    roomConnected = false;
+                    connectionFailed = true;
                     status.setText("Unable to reach the companion. Check address, Wi-Fi and firewall.");
                     compactStatus.setText("Connection failed");
                     setSetupExpanded(true);
@@ -213,9 +216,13 @@ public final class MainActivity extends Activity {
             }
             @Override
             public void onPageFinished(WebView view, String url) {
-                status.setText("Connected to " + connectedOrigin + " · Share Movie here or join an existing room.");
-                compactStatus.setText("Backseat Movies · Connected");
-                setSetupExpanded(false);
+                // A loaded page is not a connected room. Wait for the web client's
+                // authenticated welcome before collapsing the native controls.
+                if (roomConnected || connectionFailed || connectedOrigin == null ||
+                        !connectedOrigin.equals(InvitePolicy.originOf(url))) return;
+                status.setText("Companion loaded. Waiting for the room connection…");
+                compactStatus.setText("Backseat Movies · Connecting");
+                setSetupExpanded(true);
             }
         });
         player.setWebChromeClient(new WebChromeClient() {
@@ -283,8 +290,9 @@ public final class MainActivity extends Activity {
 
     private void showWifiJoinQr(String ssid, String password) {
         try {
+            String safePassword = password == null ? "" : password;
             String payload = "WIFI:T:WPA;S:" + escapeWifiQr(ssid) +
-                    ";P:" + escapeWifiQr(password) + ";;";
+                    ";P:" + escapeWifiQr(safePassword) + ";;";
             BitMatrix bits = new QRCodeWriter().encode(payload,
                     BarcodeFormat.QR_CODE, 360, 360);
             Bitmap bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
@@ -294,16 +302,78 @@ public final class MainActivity extends Activity {
             ImageView qrImage = new ImageView(this);
             qrImage.setImageBitmap(bitmap);
             qrImage.setAdjustViewBounds(true);
-            qrImage.setPadding(dp(16), dp(16), dp(16), dp(16));
+            qrImage.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+            LinearLayout dialogContent = new LinearLayout(this);
+            dialogContent.setOrientation(LinearLayout.VERTICAL);
+            dialogContent.setPadding(dp(20), dp(8), dp(20), 0);
+            dialogContent.addView(qrImage, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(280)));
+
+            TextView network = new TextView(this);
+            network.setText("Network: " + ssid);
+            network.setTextColor(getColor(R.color.brand_text_primary));
+            dialogContent.addView(network);
+
+            TextView passwordView = new TextView(this);
+            passwordView.setText("Password: " + safePassword);
+            passwordView.setTextColor(getColor(R.color.brand_text_primary));
+            passwordView.setTextIsSelectable(true);
+            passwordView.setVisibility(View.GONE);
+
+            Button reveal = new Button(this);
+            reveal.setAllCaps(false);
+            reveal.setText("Show password");
+            reveal.setTextColor(getColor(R.color.brand_navy));
+            reveal.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
+            reveal.setOnClickListener(v -> {
+                boolean showing = passwordView.getVisibility() == View.VISIBLE;
+                passwordView.setVisibility(showing ? View.GONE : View.VISIBLE);
+                reveal.setText(showing ? "Show password" : "Hide password");
+            });
+            dialogContent.addView(reveal);
+            dialogContent.addView(passwordView);
+
             new AlertDialog.Builder(this)
                     .setTitle("Scan to join Backseat Wi-Fi")
                     .setMessage("Scan with the other device's Wi-Fi QR scanner. " +
-                        "If it cannot scan, enter the network name and password in Wi-Fi settings.")
-                    .setView(qrImage)
+                        "If scanning is unavailable, use Show password for manual Wi-Fi setup.")
+                    .setView(dialogContent)
                     .setPositiveButton("Done", null)
                     .show();
         } catch (Exception error) {
             status.setText("Wi-Fi QR unavailable: " + error.getMessage());
+            setSetupExpanded(true);
+        }
+    }
+
+    private void applyWebConnectionState(String state, String detail) {
+        String pageOrigin = InvitePolicy.originOf(player == null ? null : player.getUrl());
+        if (connectedOrigin == null || pageOrigin == null || !connectedOrigin.equals(pageOrigin)) return;
+        String message = detail == null ? "" : detail.trim();
+        if (message.length() > 180) message = message.substring(0, 180);
+        if ("connected".equals(state)) {
+            roomConnected = true;
+            connectionFailed = false;
+            status.setText("Connected to " + connectedOrigin +
+                    (message.isEmpty() ? "" : " · " + message) +
+                    " · Share Movie here or join the room.");
+            compactStatus.setText("Backseat Movies · Connected");
+            setSetupExpanded(false);
+        } else if ("connecting".equals(state) || "reconnecting".equals(state)) {
+            roomConnected = false;
+            connectionFailed = false;
+            status.setText(("reconnecting".equals(state) ? "Reconnecting to " : "Connecting to ") +
+                    connectedOrigin + "…");
+            compactStatus.setText("Backseat Movies · Connecting");
+            setSetupExpanded(true);
+        } else {
+            roomConnected = false;
+            connectionFailed = true;
+            status.setText("Connection failed" +
+                    (message.isEmpty() ? "" : ": " + message) +
+                    ". Check address, Wi-Fi and firewall.");
+            compactStatus.setText("Connection failed");
             setSetupExpanded(true);
         }
     }
@@ -313,11 +383,17 @@ public final class MainActivity extends Activity {
         public void pickMovie() {
             runOnUiThread(() -> openNativeMoviePicker());
         }
+
+        @JavascriptInterface
+        public void connectionState(String state, String detail) {
+            runOnUiThread(() -> applyWebConnectionState(state, detail));
+        }
     }
 
     private void openNativeMoviePicker() {
         // Prevent a forged/untrusted page from triggering even the picker.
-        if (connectedOrigin == null || !connectedOrigin.equals(originOf(player.getUrl()))) {
+        if (connectedOrigin == null ||
+                !connectedOrigin.equals(InvitePolicy.originOf(player.getUrl()))) {
             status.setText("Connect to a trusted companion before offering a movie.");
             return;
         }
@@ -351,7 +427,8 @@ public final class MainActivity extends Activity {
                 message.put("url", movie.url);
                 runOnUiThread(() -> {
                     status.setText("Sharing " + movie.name + " over local Wi-Fi. Keep this app open. The room parent may need to approve it.");
-                    if (connectedOrigin != null && connectedOrigin.equals(originOf(player.getUrl()))) {
+                    if (connectedOrigin != null &&
+                            connectedOrigin.equals(InvitePolicy.originOf(player.getUrl()))) {
                         player.evaluateJavascript("window.backseatReceiveNativeShare && window.backseatReceiveNativeShare(" +
                                 message.toString() + ");", null);
                     }
@@ -363,12 +440,14 @@ public final class MainActivity extends Activity {
     }
 
     private void connectToServer(String url) {
-        String origin = originOf(url);
-        if (origin == null || !isAllowedLanOrigin(origin)) {
+        String origin = InvitePolicy.originOf(url);
+        if (origin == null || !InvitePolicy.isAllowedLanOrigin(origin)) {
             status.setText("Enter a trusted local companion address, e.g. http://192.168.1.50:8787");
             return;
         }
         connectedOrigin = origin;
+        roomConnected = false;
+        connectionFailed = false;
         getPreferences(MODE_PRIVATE).edit().putString(URL_KEY, origin).apply();
         status.setText("Connecting to " + origin + "…");
         String destination = origin;
@@ -386,41 +465,6 @@ public final class MainActivity extends Activity {
         player.loadUrl(destination);
     }
 
-    private static String originOf(String input) {
-        try {
-            URI uri = new URI(input);
-            String scheme = uri.getScheme();
-            String host = uri.getHost();
-            if (scheme == null || host == null || uri.getUserInfo() != null) return null;
-            if (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https")) return null;
-            int port = uri.getPort();
-            if (port < -1 || port > 65535 || port == 0) return null;
-            return scheme.toLowerCase(Locale.ROOT) + "://" + host.toLowerCase(Locale.ROOT) +
-                (port == -1 ? "" : ":" + port);
-        } catch (Exception error) {
-            return null;
-        }
-    }
-
-    private static boolean isAllowedLanOrigin(String origin) {
-        try {
-            URI uri = new URI(origin);
-            String host = uri.getHost().toLowerCase(Locale.ROOT);
-            if (host.endsWith(".local") || host.endsWith(".lan")) return true;
-            String[] groups = host.split("\\.");
-            if (groups.length != 4) return false;
-            int[] octets = new int[4];
-            for (int i = 0; i < 4; i++) {
-                octets[i] = Integer.parseInt(groups[i]);
-                if (octets[i] < 0 || octets[i] > 255) return false;
-            }
-            return octets[0] == 10 ||
-                (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) ||
-                (octets[0] == 192 && octets[1] == 168);
-        } catch (Exception error) {
-            return false;
-        }
-    }
 
     private void applyScreenAwake() {
         if (stayAwake == null) return;
@@ -457,9 +501,8 @@ public final class MainActivity extends Activity {
         if (scanned != null) {
             if (scanned.getContents() != null) {
                 String invite = scanned.getContents();
-                String qrOrigin = originOf(invite);
-                if (qrOrigin != null && isAllowedLanOrigin(qrOrigin) &&
-                        invite.matches("https?://[^?#]+/\\?join=[0-9]{6}")) {
+                String qrOrigin = InvitePolicy.originOf(invite);
+                if (InvitePolicy.isRoomInvite(invite)) {
                     address.setText(qrOrigin);
                     connectToServer(invite);
                 } else {

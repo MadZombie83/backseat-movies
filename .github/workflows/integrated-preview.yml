@@ -31,7 +31,8 @@ jobs:
           git restore --source=FETCH_HEAD -- android-client
           # Preserve the mobile SAF picker and range-server code in this PR.
           git restore --source=HEAD -- android-client/app/build.gradle android-client/app/src/main/AndroidManifest.xml
-          git restore --source=HEAD -- android-client/app/src/main/java/com/backseatmovies/player/MainActivity.java android-client/app/src/main/java/com/backseatmovies/player/MobileMovieServer.java android-client/app/src/main/java/com/backseatmovies/player/OfflineConnections.java
+          git restore --source=HEAD -- android-client/app/src/main/java/com/backseatmovies/player/MainActivity.java android-client/app/src/main/java/com/backseatmovies/player/MobileMovieServer.java android-client/app/src/main/java/com/backseatmovies/player/OfflineConnections.java android-client/app/src/main/java/com/backseatmovies/player/InvitePolicy.java
+          git restore --source=HEAD -- android-client/app/src/test
           test -f android-client/app/build.gradle
       - uses: actions/setup-java@v6
         with:
@@ -47,6 +48,9 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Run Android invite-policy and QR unit tests
+        working-directory: android-client
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Build Android wrapper for THIS branch's browser player
         working-directory: android-client
         run: gradle --no-daemon :app:assembleDebug

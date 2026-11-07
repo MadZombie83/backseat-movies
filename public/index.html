@@ -41,8 +41,12 @@
           <p class="smallnote">Already connected to the same Wi-Fi? Scan this code from the other device to join the room. No server address or six-digit room code to type.</p>
           <div id="joinQr" class="joinQr" role="img" aria-label="Local room joining QR code"></div>
           <label for="inviteAddress">Connection address
-            <select id="inviteAddress" aria-label="Select this host's reachable private network address"></select>
+            <input id="inviteAddress" type="text" list="inviteAddressChoices" inputmode="url"
+              autocomplete="off" spellcheck="false" placeholder="http://192.168.1.50:8787"
+              aria-label="Select or enter this host's reachable private network address" />
+            <datalist id="inviteAddressChoices"></datalist>
           </label>
+          <p class="smallnote">Suggested addresses exclude Docker, virtual adapters and VPNs. If your LAN address is missing, type it here.</p>
           <label for="inviteLink">Join link
             <input id="inviteLink" type="text" readonly aria-label="Local room invitation URL" />
           </label>

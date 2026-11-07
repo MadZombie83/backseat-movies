@@ -50,6 +50,48 @@ export function validateMobileOffer(movie) {
     return { name: movie.name, size: movie.size, url: url.href };
   } catch { return null; }
 }
+// Interfaces that are virtual, container-only, or VPN tunnels must never be
+// offered as the preferred address for a room QR. The address range check
+// alone is insufficient because Docker and VPNs commonly use 10/8 or 172.16/12.
+const VIRTUAL_INTERFACE =
+  /^(?:docker|podman|br-|veth|virbr|vmnet|vboxnet|vnet|tun|tap|wg|tailscale|zerotier|zt|utun|ppp|ipsec|nordlynx|mullvad|proton|ham|lxc|lxd|incus|kube|cni|flannel|cali|lo|awdl|llw|bridge\d*|vethernet|hyper-v|virtualbox|vmware)/i;
+
+export function isPrivateLanIPv4(address) {
+  const parts = String(address).split(".").map(Number);
+  return parts.length === 4 &&
+    parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (parts[0] === 10 ||
+      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 192 && parts[1] === 168));
+}
+
+function interfacePriority(name) {
+  const lower = String(name).toLowerCase();
+  if (/^(wl|wifi|wlan)/.test(lower)) return 0;
+  if (/^(en|eth|eno|enp|ens)/.test(lower)) return 1;
+  return 2;
+}
+
+export function connectInfo(network = networkInterfaces()) {
+  const found = new Map();
+  for (const [name, items] of Object.entries(network || {})) {
+    if (VIRTUAL_INTERFACE.test(name)) continue;
+    for (const item of items || []) {
+      if (!item || item.internal || item.family !== "IPv4" ||
+          !isPrivateLanIPv4(item.address)) continue;
+      const previous = found.get(item.address);
+      if (!previous || interfacePriority(name) < interfacePriority(previous.interface))
+        found.set(item.address, { address: item.address, interface: name });
+    }
+  }
+  const entries = [...found.values()].sort((a, b) =>
+    interfacePriority(a.interface) - interfacePriority(b.interface) ||
+    a.address.localeCompare(b.address));
+  return {
+    addresses: entries.map((entry) => entry.address),
+    preferred: entries[0]?.address || null,
+  };
+}
 const mime = {
   html: "text/html",
   mjs: "text/javascript",
@@ -67,25 +109,17 @@ export function createApp({
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
     if (path === "/connect-info") {
-      // LAN-only invite addresses: never embed localhost, public or VPN IPs
-      // in a room QR. Native hosts still require the same room code.
-      const addresses = new Set();
-      for (const iface of Object.values(networkInterfaces())) {
-        for (const item of iface || []) {
-          if (item.internal || item.family !== "IPv4") continue;
-          const n = item.address.split(".").map(Number);
-          const privateLan = n[0] === 10 ||
-            (n[0] === 172 && n[1] >= 16 && n[1] <= 31) ||
-            (n[0] === 192 && n[1] === 168);
-          if (privateLan) addresses.add(item.address);
-        }
-      }
+      // LAN-only invite addresses: never embed localhost, public, container
+      // bridge or VPN addresses in a room QR. Native hosts still require the
+      // same room code. The browser can also accept a manually corrected
+      // private address when interface detection is incomplete.
+      const info = connectInfo();
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       });
-      res.end(JSON.stringify({ addresses: [...addresses].sort() }));
+      res.end(JSON.stringify(info));
       return;
     }
     if (path.startsWith("/stream/")) {

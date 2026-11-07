@@ -51,31 +51,56 @@ if (requestedJoinCode && /^\d{6}$/.test(requestedJoinCode)) {
   history.replaceState(null, "", location.pathname);
 }
 let lanAddresses = [];
+let preferredLanAddress = "";
 let lastInviteUrl = "";
+function isPrivateLanIPv4(host) {
+  const parts = String(host).split(".").map(Number);
+  return parts.length === 4 &&
+    parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (parts[0] === 10 ||
+      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 192 && parts[1] === 168));
+}
+function normalizeInviteOrigin(value) {
+  try {
+    const url = new URL(String(value).trim());
+    if ((url.protocol !== "http:" && url.protocol !== "https:") ||
+        url.username || url.password || url.pathname !== "/" ||
+        url.search || url.hash) return null;
+    const host = url.hostname.toLowerCase();
+    const lanName = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.(?:local|lan)$/i.test(host);
+    return isPrivateLanIPv4(host) || lanName ? url.origin : null;
+  } catch { return null; }
+}
 async function loadLanAddresses() {
   try {
     const response = await fetch("/connect-info", { cache: "no-store" });
     if (response.ok) {
       const data = await response.json();
       lanAddresses = Array.isArray(data.addresses) ? data.addresses : [];
+      preferredLanAddress = typeof data.preferred === "string" ? data.preferred : "";
     }
   } catch {}
-  const urls = new Set();
-  if (!["127.0.0.1", "localhost", "::1"].includes(location.hostname))
-    urls.add(location.origin);
-  for (const ip of lanAddresses) {
-    if (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) continue;
-    urls.add(`${location.protocol}//${ip}:${location.port || (location.protocol === "https:" ? 443 : 80)}`);
-  }
+  const urls = [];
+  const add = (value) => {
+    const origin = normalizeInviteOrigin(value);
+    if (origin && !urls.includes(origin)) urls.push(origin);
+  };
+  const port = location.port || (location.protocol === "https:" ? "443" : "80");
+  if (preferredLanAddress) add(`${location.protocol}//${preferredLanAddress}:${port}`);
+  add(location.origin);
+  for (const ip of lanAddresses)
+    add(`${location.protocol}//${ip}:${port}`);
   const choice = $("inviteAddress");
-  const saved = choice.value;
-  choice.replaceChildren(...[...urls].map((url) => {
+  const previous = choice.value.trim();
+  $("inviteAddressChoices").replaceChildren(...urls.map((url) => {
     const option = document.createElement("option");
     option.value = url;
-    option.textContent = url;
+    option.textContent = url === urls[0] ? `${url} (suggested)` : url;
     return option;
   }));
-  if ([...urls].includes(saved)) choice.value = saved;
+  if (!previous || !normalizeInviteOrigin(previous)) choice.value = urls[0] || "";
+  else choice.value = previous;
   renderInvite();
 }
 function renderInvite() {
@@ -85,10 +110,10 @@ function renderInvite() {
     return;
   }
   card.hidden = false;
-  const origin = $("inviteAddress").value;
+  const origin = normalizeInviteOrigin($("inviteAddress").value);
   $("pairing").textContent = `Room ${creds.code} · connect all devices to the same local Wi-Fi`;
   if (!origin) {
-    $("joinQr").textContent = "No reachable LAN address found. On desktop, use Backseat Movies → Show tablet connection address.";
+    $("joinQr").textContent = "Select a suggested address or enter this parent's private LAN address.";
     $("inviteLink").value = "";
     return;
   }
@@ -104,7 +129,9 @@ function renderInvite() {
     $("joinQr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
   } else $("joinQr").textContent = invite;
 }
-$("inviteAddress").onchange = () => { lastInviteUrl = ""; renderInvite(); };
+const refreshInvite = () => { lastInviteUrl = ""; renderInvite(); };
+$("inviteAddress").onchange = refreshInvite;
+$("inviteAddress").oninput = refreshInvite;
 $("copyInvite").onclick = async () => {
   const link = $("inviteLink").value;
   if (!link) return status("No local network address found for an invite.");
@@ -141,6 +168,11 @@ const status = (t) => {
   $("status").textContent = t;
   log(t);
 };
+const nativeConnectionState = (state, detail = "") => {
+  try {
+    window.BackseatNative?.connectionState?.(state, String(detail).slice(0, 180));
+  } catch {}
+};
 const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
@@ -172,6 +204,7 @@ function connect(create = false) {
   autoplayBlocked = false;
   clearTimeout(playTimer);
   v.pause();
+  nativeConnectionState("connecting", create ? "Starting a room" : "Joining a room");
   const socket = new WebSocket(
     `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
   );
@@ -196,6 +229,7 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      nativeConnectionState("connected", `Room ${m.code}`);
       // The server is authoritative on role during a token rejoin. Sync the
       // checkbox before the shared-source block so a controller never tries
       // to decode (and a playback screen is never excluded from readiness).
@@ -245,6 +279,7 @@ function connect(create = false) {
     if (m.type === "error") {
       status(m.message);
       if (!connected) {
+        nativeConnectionState("error", m.message);
         creds = null;
         sessionStorage.removeItem("pair");
         socket.close();
@@ -360,6 +395,7 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    nativeConnectionState("disconnected", creds ? "Room connection lost; reconnecting" : "Room connection lost");
     $("connectionPill").textContent = "Reconnecting";
     renderInvite();
     display.refresh();
@@ -373,10 +409,13 @@ function connect(create = false) {
         if (ws === socket) connect();
       }, 2000);
   };
-  socket.onerror = () =>
+  socket.onerror = () => {
+    if (ws !== socket) return;
+    nativeConnectionState("error", "Cannot reach companion");
     status(
       "Cannot reach companion. Check address, firewall, and hotspot isolation.",
     );
+  };
 }
 function schedulePlay() {
   clearTimeout(playTimer);

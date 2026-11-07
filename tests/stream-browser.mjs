@@ -49,14 +49,40 @@ try {
   assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), false);
   // Never assume the runner has a specific private IP. A desktop may
   // have multiple interfaces; the user can select a reachable one.
-  const choices = await parent.locator("#inviteAddress option").evaluateAll(
+  const choices = await parent.locator("#inviteAddressChoices option").evaluateAll(
     (options) => options.map((opt) => opt.value));
   assert.ok(choices.length >= 1, "At least one private LAN URL is offered");
-  await parent.locator("#inviteAddress").selectOption(choices[choices.length - 1]);
+  await parent.locator("#inviteAddress").fill(choices[0]);
   const invitation = new URL(await parent.locator("#inviteLink").inputValue());
   assert.match(invitation.hostname, /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/);
   assert.equal(invitation.searchParams.get("join"),
     await parent.locator("#code").inputValue());
+  // The parent may correct an address if interface detection misses the LAN.
+  await parent.locator("#inviteAddress").fill("http://192.168.1.99:8787");
+  await parent.locator("#inviteAddress").dispatchEvent("change");
+  assert.equal(new URL(await parent.locator("#inviteLink").inputValue()).hostname,
+    "192.168.1.99");
+  await parent.locator("#inviteAddress").fill(choices[0]);
+  await parent.locator("#inviteAddress").dispatchEvent("change");
+  const inviteValue = await parent.locator("#inviteLink").inputValue();
+  const decoded = await parent.evaluate(async () => {
+    if (!("BarcodeDetector" in window)) return { supported: false, value: null };
+    const formats = await BarcodeDetector.getSupportedFormats();
+    if (!formats.includes("qr_code")) return { supported: false, value: null };
+    try {
+      const svg = document.querySelector("#joinQr svg");
+      if (!svg) return { supported: true, value: null };
+      const blob = new Blob([new XMLSerializer().serializeToString(svg)],
+        { type: "image/svg+xml" });
+      const image = await createImageBitmap(blob);
+      const results = await new BarcodeDetector({ formats: ["qr_code"] }).detect(image);
+      return { supported: true, value: results[0]?.rawValue || null };
+    } catch (error) {
+      return { supported: true, value: null, error: String(error) };
+    }
+  });
+  if (decoded.supported) assert.equal(decoded.value, inviteValue, decoded.error || "QR decode");
+  else console.log("BarcodeDetector unavailable; QR decode is covered by the Android unit test");
   await parent.locator("#connectionDetails summary").click();
   assert.equal(await parent.locator("#connectionDetails").evaluate((d) => d.open), true);
   await parent.locator("#connectionDetails summary").click();
