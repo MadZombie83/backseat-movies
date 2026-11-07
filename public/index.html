@@ -3,57 +3,149 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#08152b" />
+    <meta name="theme-color" content="#061a2e" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/style.css" />
     <title>Backseat Movies</title>
   </head>
   <body>
-    <main>
-      <header>
-        <div class="mark">▶</div>
-        <div>
-          <h1>Backseat Movies</h1>
-          <p>One Movie. Every Screen. Together.</p>
+    <svg class="svgLibrary" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z" fill="currentColor"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m10 8 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4z"/><path d="M15 15h2v2h-2zM19 15h1v1h-1zM15 19h1v1h-1zM19 19h1v1h-1z"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20c.4-3 2.4-5 6-5s5.6 2 6 5M16 5.5a3 3 0 0 1 0 5.8M18 15c2.3.5 3.5 2.1 3.8 5"/></symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="10" rx="1.5"/><path d="M2.5 19h19l-1.2-2.5H3.7z"/></symbol>
+      <symbol id="i-gamepad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h8a5 5 0 0 1 4.7 6.7l-1.2 3.5a2 2 0 0 1-3.3.7L14 16h-4l-2.2 1.9a2 2 0 0 1-3.3-.7l-1.2-3.5A5 5 0 0 1 8 7Z"/><path d="M8 10v4M6 12h4M16 11h.01M18 13h.01"/></symbol>
+      <symbol id="i-tablet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/><path d="m10 9 4 3-4 3z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a1 1 0 0 0-1-1H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8.8a14 14 0 0 1 18 0M6.5 12.3a9 9 0 0 1 11 0M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></symbol>
+    </svg>
+
+    <div class="ambientGlow" aria-hidden="true"></div>
+    <main class="appShell">
+      <header class="appHeader">
+        <div class="brand">
+          <div class="brandMark" aria-hidden="true">
+            <svg class="icon"><use href="#i-play"></use></svg>
+          </div>
+          <div class="brandCopy">
+            <h1>Backseat Movies</h1>
+            <p>One Movie. Every Screen. Together.</p>
+          </div>
         </div>
         <span class="badge">LOCAL PROTOTYPE</span>
       </header>
-      <p id="status" role="status">Create a room or join one to watch together.</p>
-      <section id="connectionSection" class="connectionSection">
-        <div class="sectionTitle">
-          <h2>1 · Connect your screens</h2>
+
+      <p id="status" class="statusLine" role="status">Create a room or join one to watch together.</p>
+
+      <section class="quickActions" aria-label="Start or join a room">
+        <button id="create" class="actionCard actionCardStart" type="button">
+          <span class="actionIcon"><svg class="icon"><use href="#i-monitor"></use></svg></span>
+          <span class="actionCopy">
+            <strong>Start a Movie</strong>
+            <span>Create a room, share a movie, invite screens</span>
+          </span>
+          <span class="actionArrow"><svg class="icon"><use href="#i-chevron"></use></svg></span>
+        </button>
+        <button id="joinCard" class="actionCard actionCardJoin" type="button">
+          <span class="actionIcon"><svg class="icon"><use href="#i-qr"></use></svg></span>
+          <span class="actionCopy">
+            <strong>Join a Movie</strong>
+            <span>Enter a code and connect automatically</span>
+          </span>
+          <span class="actionArrow"><svg class="icon"><use href="#i-chevron"></use></svg></span>
+        </button>
+      </section>
+
+      <section id="connectionSection" class="panel roomPanel">
+        <div class="panelHeading">
+          <h2><span class="headingIcon"><svg class="icon"><use href="#i-users"></use></svg></span>Current room</h2>
           <span id="connectionPill" class="connectionPill">Not connected</span>
         </div>
-        <details id="connectionDetails" open>
-          <summary>Connection settings — tap to expand or hide</summary>
+
+        <div class="roomGrid">
+          <div id="inviteCard" class="inviteCard" hidden>
+            <div class="roomCodeLine">
+              <span>Room</span>
+              <strong id="roomCode">------</strong>
+              <button id="copyCode" class="copyButton" type="button" aria-label="Copy room code" title="Copy room code">
+                <svg class="icon"><use href="#i-copy"></use></svg>
+              </button>
+            </div>
+            <div class="qrFrame">
+              <div id="joinQr" class="joinQr" role="img" aria-label="Local room joining QR code"></div>
+            </div>
+            <div class="scanCaption"><span class="pulseDot"></span> Scan to join</div>
+            <p id="pairing" class="smallnote">Room code appears here after you start a session.</p>
+            <label class="field" for="inviteAddress">Connection address
+              <input id="inviteAddress" type="text" list="inviteAddressChoices" inputmode="url"
+                autocomplete="off" spellcheck="false" placeholder="http://192.168.1.50:8787"
+                aria-label="Select or enter this host's reachable private network address" />
+              <datalist id="inviteAddressChoices"></datalist>
+            </label>
+            <p class="smallnote">Suggested addresses exclude Docker, virtual adapters and VPNs. If your LAN address is missing, type it here.</p>
+            <details class="inlineDetails">
+              <summary>Join link and manual options</summary>
+              <label class="field" for="inviteLink">Join link
+                <input id="inviteLink" type="text" readonly aria-label="Local room invitation URL" />
+              </label>
+              <button id="copyInvite" type="button" class="textButton">Copy join link</button>
+            </details>
+          </div>
+
+          <div id="roomEmptyCard" class="roomPlaceholder">
+            <div class="emptyIcon"><svg class="icon"><use href="#i-wifi"></use></svg></div>
+            <strong>No active room</strong>
+            <p>Start a room on this device, or join one with the six-digit code from the parent screen.</p>
+          </div>
+
+          <div id="roomGuestCard" class="roomPlaceholder" hidden>
+            <div class="emptyIcon"><svg class="icon"><use href="#i-users"></use></svg></div>
+            <strong>Room <span id="guestRoomCode">------</span></strong>
+            <p>You are connected as a playback screen. Use the room code above if another screen needs to join.</p>
+          </div>
+
+          <div class="devicesPanel">
+            <div class="devicesHeading">
+              <h3>Connected devices <span class="deviceCount">(<span id="deviceCount">0</span> / 5)</span></h3>
+              <span class="liveBadge"><span class="pulseDot"></span> Live</span>
+            </div>
+            <ul id="players" class="devicesList"></ul>
+            <div class="roomDivider"></div>
+            <label class="controllerRow" for="controllerOnly">
+              <span class="controllerCopy">
+                <strong>Controller only</strong>
+                <span>Control playback without playing on this device</span>
+              </span>
+              <span class="switch">
+                <input id="controllerOnly" type="checkbox" />
+                <span class="switchTrack" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <details id="connectionDetails" class="connectionDetails" open>
+          <summary>Connection settings</summary>
           <p class="smallnote">Start a session on the parent device, or join with a six-digit code. Your devices must be on the same Wi-Fi or phone hotspot.</p>
-          <label>Screen name <input id="name" maxlength="30" value="Family screen" /></label>
-          <div class="settings">
-            <button id="create">Start parent session</button>
-            <label>Session code
+          <div class="formGrid">
+            <label class="field">Screen name
+              <input id="name" maxlength="30" value="Family screen" />
+            </label>
+            <label class="field">Session code
               <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits" autocomplete="one-time-code" />
             </label>
-            <button id="join">Join session</button>
+          </div>
+          <div class="formActions">
+            <button id="join" type="button">Join session</button>
+            <span class="smallnote">Ask the parent for the six-digit room code.</span>
           </div>
         </details>
-        <div id="inviteCard" class="inviteCard" hidden>
-          <h3>Invite another screen</h3>
-          <p class="smallnote">Already connected to the same Wi-Fi? Scan this code from the other device to join the room. No server address or six-digit room code to type.</p>
-          <div id="joinQr" class="joinQr" role="img" aria-label="Local room joining QR code"></div>
-          <label for="inviteAddress">Connection address
-            <input id="inviteAddress" type="text" list="inviteAddressChoices" inputmode="url"
-              autocomplete="off" spellcheck="false" placeholder="http://192.168.1.50:8787"
-              aria-label="Select or enter this host's reachable private network address" />
-            <datalist id="inviteAddressChoices"></datalist>
-          </label>
-          <p class="smallnote">Suggested addresses exclude Docker, virtual adapters and VPNs. If your LAN address is missing, type it here.</p>
-          <label for="inviteLink">Join link
-            <input id="inviteLink" type="text" readonly aria-label="Local room invitation URL" />
-          </label>
-          <button id="copyInvite" type="button">Copy join link</button>
-          <p id="pairing">Start a session to share its code.</p>
-        </div>
-        <ul id="players" class="devicesList"></ul>
+
         <details class="telemetryPanel">
           <summary>Live device playback positions</summary>
           <p class="smallnote">Timing data is based on player timestamps, not measured speaker or display-output latency.</p>
@@ -61,29 +153,41 @@
         </details>
       </section>
 
-      <section>
-        <h2>2 · Choose a movie</h2>
-        <p>
-          Share one movie from any installed app. Other playback screens will load it automatically. Local file selection remains an optional fallback.
-        </p>
-        <p id="sharedHelp">A movie source can also be the parent controller without playing it locally.</p>
-        <button id="shareMovie" type="button">Share Movie from this device</button>
+      <section class="panel moviePanel">
+        <div class="movieHeading">
+          <span class="headingIcon movieIcon"><svg class="icon"><use href="#i-film"></use></svg></span>
+          <div>
+            <h2>Movie source</h2>
+            <p>Only one device needs the movie. Other screens stream it automatically.</p>
+          </div>
+        </div>
+        <div class="movieActions">
+          <button id="shareMovie" class="primaryButton" type="button">
+            <svg class="icon"><use href="#i-play"></use></svg>
+            Share movie from this device
+          </button>
+          <label class="secondaryButton fileLabel" for="file">
+            <svg class="icon"><use href="#i-folder"></use></svg>
+            Choose local movie file
+          </label>
+          <input id="file" class="fileInput" type="file" accept="video/*,.mkv" />
+        </div>
+        <p id="sharedHelp" class="smallnote">A movie source can also be the parent controller without playing it locally.</p>
         <p id="shareHelp" class="smallnote">Select a movie on this device and offer it to the room. The parent approves movies from other devices.</p>
         <button id="approveMovie" type="button" hidden>Approve offered movie</button>
-        <button id="useShared" hidden>Use shared movie</button>
+        <button id="useShared" type="button" hidden>Use shared movie</button>
         <p id="sharedStatus" role="status"></p>
-        <label
-          >Or choose a local movie file <input id="file" type="file" accept="video/*,.mkv"
-        /></label>
+        <p id="media" class="mediaStatus">No movie selected</p>
+      </section>
+
+      <section class="panel playbackPanel">
+        <div class="panelHeading">
+          <h2>Playback</h2>
+          <span class="smallnote">Prepare every screen before the parent presses Play.</span>
+        </div>
         <div id="screen" class="screen">
           <video id="video" playsinline preload="auto"></video>
-          <output
-            id="movieTime"
-            class="movieclock"
-            aria-label="Movie time"
-            aria-live="off"
-            >00:00:00.000 / --:--:--.---</output
-          >
+          <output id="movieTime" class="movieclock" aria-label="Movie time" aria-live="off">00:00:00.000 / --:--:--.---</output>
           <div class="fullscreenbar">
             <button id="exitFullscreen">Exit fullscreen</button>
             <button id="fsPlay" hidden disabled>Play together</button>
@@ -99,96 +203,77 @@
             </div>
           </div>
         </div>
-        <label class="check" for="controllerOnly">
-          <input id="controllerOnly" type="checkbox" />
-          Controller only — do not play the movie on this device
-        </label>
-        <p class="smallnote">Parents can manage Play, Pause, and Seek while this device uses no video decoder. Sharing a movie does not require playing it here.</p>
-        <button id="prepare">Prepare this screen</button>
-        <button id="fullscreen">Fullscreen</button>
-        <p id="fullscreenStatus" role="status"></p>
-        <label class="check"
-          ><input id="keepAwake" type="checkbox" checked /> Keep screen awake
-          when supported</label
-        >
-        <p id="wakeStatus" role="status"></p>
-        <button id="wakeFallback" hidden>
-          Try keep-awake helper (experimental)
-        </button>
-        <p id="media">No movie selected</p>
-        <p id="bufferedAhead" hidden aria-live="off"></p>
-        <p id="bufferPlan" hidden aria-live="off">Shared source: checking 2-second playable minimum (5-second preferred) · 60-second rolling target (browser-managed until segment caching is integrated)</p>
-        <div class="settings">
-          <label
-            >My volume
-            <input
-              id="volume"
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value="1" /></label
-          ><label
-            >My subtitles (WebVTT) <input id="subs" type="file" accept=".vtt"
-          /></label>
+        <div class="playbackActions">
+          <button id="prepare" class="primaryButton" type="button">Prepare this screen</button>
+          <button id="fullscreen" class="secondaryButton" type="button">Fullscreen</button>
         </div>
-        <details>
-          <summary>Fine-tune this screen</summary>
-          <p>
-            If this screen sounds ahead, choose Later. If it sounds behind,
-            choose Earlier. This adjusts only this screen and is remembered in
-            this browser.
-          </p>
-          <label
-            >Timing adjustment
-            <input
-              id="timing"
-              type="range"
-              min="-500"
-              max="500"
-              step="5"
-              value="0"
-            />
+        <p id="fullscreenStatus" role="status"></p>
+        <div class="transport">
+          <button id="play" disabled>Play together</button>
+          <button id="pause" disabled>Pause everyone</button>
+          <label class="seekField">Jump to seconds
+            <input id="position" type="number" min="0" value="0" />
           </label>
-          <output id="timingValue" for="timing" aria-live="polite"
-            >No timing adjustment</output
-          >
-          <div>
-            <button id="earlier">Earlier 5 ms</button>
-            <button id="later">Later 5 ms</button>
-            <button id="timingReset">Reset timing</button>
+          <button id="seek" disabled>Seek together</button>
+        </div>
+        <p id="sync" class="smallnote">Waiting for session</p>
+        <p id="bufferedAhead" class="smallnote" hidden aria-live="off"></p>
+        <p id="bufferPlan" class="smallnote" hidden aria-live="off">Shared source: checking 2-second playable minimum (5-second preferred) · 60-second rolling target (browser-managed until segment caching is integrated)</p>
+
+        <div class="optionRow">
+          <label class="rangeField">My volume
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" />
+          </label>
+          <label class="fileInline">My subtitles (WebVTT)
+            <input id="subs" type="file" accept=".vtt" />
+          </label>
+          <label class="check">
+            <input id="keepAwake" type="checkbox" checked /> Keep screen awake when supported
+          </label>
+          <button id="wakeFallback" class="textButton" type="button" hidden>Try keep-awake helper (experimental)</button>
+        </div>
+        <p id="wakeStatus" role="status"></p>
+
+        <details class="fineTune">
+          <summary>Fine-tune this screen</summary>
+          <p>If this screen sounds ahead, choose Later. If it sounds behind, choose Earlier. This adjusts only this screen and is remembered in this browser.</p>
+          <label class="rangeField">Timing adjustment
+            <input id="timing" type="range" min="-500" max="500" step="5" value="0" />
+          </label>
+          <output id="timingValue" for="timing" aria-live="polite">No timing adjustment</output>
+          <div class="buttonRow">
+            <button id="earlier" type="button">Earlier 5 ms</button>
+            <button id="later" type="button">Later 5 ms</button>
+            <button id="timingReset" type="button">Reset timing</button>
           </div>
-          <p>
-            Automatic sync stays on. Fine adjustment is best effort; several
-            speakers can still produce echo.
-          </p>
+          <p class="smallnote">Automatic sync stays on. Fine adjustment is best effort; several speakers can still produce echo.</p>
         </details>
       </section>
-      <section>
-        <h2>3 · Watch together</h2>
-        <p>Parent controls unlock on the screen that starts the session.</p>
-        <button id="play" disabled>Play together</button
-        ><button id="pause" disabled>Pause everyone</button
-        ><label
-          >Jump to seconds
-          <input id="position" type="number" min="0" value="0" /></label
-        ><button id="seek" disabled>Seek together</button>
-        <p id="sync">Waiting for session</p>
+
+      <section class="advancedSection" aria-label="Advanced settings">
+        <div class="advancedHeading">
+          <span class="headingIcon"><svg class="icon"><use href="#i-settings"></use></svg></span>
+          <div>
+            <strong>Advanced settings</strong>
+            <span>Timing adjustment · Connection options · Diagnostics</span>
+          </div>
+        </div>
+        <details class="connectionChecks">
+          <summary>Connection checks</summary>
+          <pre id="capabilities"></pre>
+          <button id="rtc" type="button">Test WebRTC with another screen</button>
+          <p id="rtcStatus" class="smallnote">WebSocket carries sync. WebRTC is an optional connectivity probe.</p>
+          <div class="buttonRow">
+            <button id="buffer" type="button">Simulate buffering</button>
+            <button id="download" type="button">Save diagnostics</button>
+          </div>
+          <pre id="diagnostics"></pre>
+        </details>
       </section>
-      <details>
-        <summary>Connection checks</summary>
-        <pre id="capabilities"></pre>
-        <button id="rtc">Test WebRTC with another screen</button>
-        <p id="rtcStatus">
-          WebSocket carries sync. WebRTC is an optional connectivity probe.
-        </p>
-        <button id="buffer">Simulate buffering</button
-        ><button id="download">Save diagnostics</button>
-        <pre id="diagnostics"></pre>
-      </details>
+
       <footer>
-        Personal files · No account · No internet needed after setup<br />Keep
-        this page open. This prototype needs a running local companion.
+        Personal files · No account · No internet needed after setup<br />
+        Keep this page open. This prototype needs a running local companion.
       </footer>
     </main>
     <script src="/vendor/NoSleep.min.js"></script>

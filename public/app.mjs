@@ -105,13 +105,18 @@ async function loadLanAddresses() {
 }
 function renderInvite() {
   const card = $("inviteCard");
-  if (!connected || host !== id || !creds?.code) {
+  const hasRoom = connected && creds?.code;
+  $("roomEmptyCard").hidden = Boolean(hasRoom);
+  $("roomGuestCard").hidden = !hasRoom || host === id;
+  $("roomCode").textContent = creds?.code || "------";
+  $("guestRoomCode").textContent = creds?.code || "------";
+  if (!hasRoom || host !== id) {
     card.hidden = true;
     return;
   }
   card.hidden = false;
   const origin = normalizeInviteOrigin($("inviteAddress").value);
-  $("pairing").textContent = `Room ${creds.code} · connect all devices to the same local Wi-Fi`;
+  $("pairing").textContent = "Scan to join · Same Wi-Fi or hotspot";
   if (!origin) {
     $("joinQr").textContent = "Select a suggested address or enter this parent's private LAN address.";
     $("inviteLink").value = "";
@@ -144,6 +149,21 @@ $("copyInvite").onclick = async () => {
     }
     status("Local join link copied. Share it only with devices on your Wi-Fi.");
   } catch { status("Select the join link and copy it manually."); }
+};
+$("copyCode").onclick = async () => {
+  const code = creds?.code || $("code").value;
+  if (!code) return status("Start a session before copying a room code.");
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(code);
+    else throw Error("Copy unavailable");
+    status(`Room code ${code} copied. Share it only with your screens.`);
+  } catch { status(`Room code: ${code}`); }
+};
+$("joinCard").onclick = () => {
+  const details = $("connectionDetails");
+  details.open = true;
+  $("code").focus();
+  $("connectionSection").scrollIntoView({ behavior: "smooth", block: "center" });
 };
 let timingDelayMs = 0;
 try { $("controllerOnly").checked = localStorage.getItem("backseatControllerOnly") === "true"; } catch {}
@@ -283,6 +303,9 @@ function connect(create = false) {
         creds = null;
         sessionStorage.removeItem("pair");
         socket.close();
+        // Never strand the user on a room panel with no way to try again.
+        $("connectionDetails").open = true;
+        $("connectionDetails").scrollIntoView({ block: "center" });
       }
     }
     if (m.type === "pong") {
@@ -333,20 +356,52 @@ function connect(create = false) {
       for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
         $(b).disabled = host !== id;
       for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
+      $("deviceCount").textContent = m.players.length;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
-          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${!p.online ? "disconnected" : p.role === "controller" ? "controller only" : p.ready ? "prepared" : "needs preparation"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
-          if (host === id && !p.online && p.id !== host) {
+          const isParent = p.id === host;
+          const isController = p.role === "controller";
+          const isOffline = !p.online;
+          li.className = `deviceCard${isParent ? " isParent" : ""}${isController ? " isController" : ""}${isOffline ? " isOffline" : ""}`;
+
+          const icon = document.createElement("span");
+          icon.className = "deviceIcon";
+          icon.innerHTML = `<svg class="icon"><use href="#${isController ? "i-gamepad" : isParent ? "i-laptop" : "i-tablet"}"></use></svg>`;
+
+          const name = document.createElement("span");
+          name.className = "deviceName";
+          name.textContent = `${p.name}${isParent ? " Parent" : ""}`;
+
+          const detailBits = [];
+          if (isParent) detailBits.push("parent");
+          if (isController) detailBits.push("controller only");
+          else if (isOffline) detailBits.push("disconnected");
+          else if (p.ready) detailBits.push("prepared");
+          else detailBits.push("needs preparation");
+          if (p.drift != null) detailBits.push(`${p.drift} ms drift`);
+          const detail = document.createElement("span");
+          detail.className = "deviceDetail";
+          detail.textContent = " · " + detailBits.join(" · ");
+
+          li.dataset.status = isOffline ? "Offline" : isController ? "Controller" : p.ready ? "Ready" : "Needs prep";
+          if (!isOffline && !isController && !p.ready) li.classList.add("statusNeedsPrep");
+          if (isOffline) li.classList.add("statusOffline");
+          if (isController) li.classList.add("statusController");
+          li.setAttribute("aria-label", `${p.name} · ${detailBits.join(" · ")}`);
+
+          li.append(icon, name, detail);
+          if (host === id && isOffline && p.id !== host) {
             const remove = document.createElement("button");
             remove.type = "button";
+            remove.className = "deviceRemove";
             remove.textContent = "Remove offline screen";
             remove.title = `Remove disconnected ${p.name} from this session so the remaining screens can resume`;
             remove.onclick = () => {
               if (!window.confirm(`Remove disconnected ${p.name}? They can join again with the room code.`)) return;
               send({ type: "remove-offline", to: p.id });
             };
-            li.append(" ", remove);
+            li.append(remove);
           }
           return li;
         }),
@@ -396,18 +451,22 @@ function connect(create = false) {
     if (ws !== socket) return;
     connected = false;
     nativeConnectionState("disconnected", creds ? "Room connection lost; reconnecting" : "Room connection lost");
-    $("connectionPill").textContent = "Reconnecting";
+    $("connectionPill").textContent = creds ? "Reconnecting" : "Not connected";
+    if (!creds) $("connectionDetails").open = true;
     renderInvite();
     display.refresh();
     prepared = false;
     playbackAuthorized = false;
     clearTimeout(playTimer);
     v.pause();
-    status("Connection lost. Everyone pauses. Reconnecting…");
-    if (creds)
+    if (creds) {
+      status("Connection lost. Everyone pauses. Reconnecting…");
       setTimeout(() => {
         if (ws === socket) connect();
       }, 2000);
+    } else if (!/Cannot reach|invalid|denied|code|room/i.test($("status").textContent)) {
+      status("Not connected. Start a room or join with the six-digit code.");
+    }
   };
   socket.onerror = () => {
     if (ws !== socket) return;
@@ -655,6 +714,9 @@ $("join").onclick = () => {
   creds = { code: $("code").value };
   connect();
 };
+$("connectionDetails").addEventListener("toggle", () => {
+  if ($("connectionDetails").open) $("code").focus();
+});
 for (const action of ["play", "pause", "seek"])
   $(action).onclick = () =>
     send({
