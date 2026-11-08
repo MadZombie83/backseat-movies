@@ -83,6 +83,8 @@ body::before {
   box-shadow: 0 0 0 1px rgba(192, 255, 79, .45), 0 10px 34px rgba(39, 205, 199, .23);
 }
 .brandMark .icon { width: 36px; height: 36px; margin-left: 3px; }
+/* Use the same icon already packaged for the installed app and PWA. */
+.brandMark .brandLogo { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .brandCopy { min-width: 0; }
 .brandCopy h1 {
   margin: 0;
