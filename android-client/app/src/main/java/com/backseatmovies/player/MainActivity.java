@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.content.ActivityNotFoundException;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -28,6 +29,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.graphics.Bitmap;
@@ -68,6 +70,7 @@ public final class MainActivity extends Activity {
     private OfflineConnections offlineConnections;
     private MobileMovieServer mobileMovieServer;
     private LinearLayout connectionPanel;
+    private ScrollView connectionScroll;
     private TextView compactStatus;
     private Button toggleConnections;
     private boolean setupExpanded = true;
@@ -110,7 +113,15 @@ public final class MainActivity extends Activity {
         content.addView(topBar);
         connectionPanel = new LinearLayout(this);
         connectionPanel.setOrientation(LinearLayout.VERTICAL);
-        content.addView(connectionPanel);
+        // Keep the native settings usable in landscape without squeezing the
+        // WebView off-screen. The panel scrolls inside a capped viewport and
+        // collapses back to a header once the room is connected.
+        connectionScroll = new ScrollView(this);
+        connectionScroll.setFillViewport(true);
+        connectionScroll.addView(connectionPanel, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(connectionScroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ImageView brandImage = new ImageView(this);
         brandImage.setImageResource(R.drawable.splash_logo);
@@ -266,6 +277,7 @@ public final class MainActivity extends Activity {
         content.addView(player, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         applyScreenAwake();
+        applySetupLayout();
 
         // Restore the address, not a video session: the browser must reselect its
         // local file after process death or reload, as in the existing web player.
@@ -276,10 +288,25 @@ public final class MainActivity extends Activity {
 
     private void setSetupExpanded(boolean expanded) {
         setupExpanded = expanded;
-        if (connectionPanel != null)
-            connectionPanel.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        applySetupLayout();
         if (toggleConnections != null)
             toggleConnections.setText(expanded ? "Hide settings" : "Connection");
+    }
+
+    private void applySetupLayout() {
+        if (connectionScroll == null) return;
+        boolean landscape = getResources().getConfiguration().orientation ==
+                Configuration.ORIENTATION_LANDSCAPE;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        int preferred = landscape
+                ? Math.min(dp(300), Math.round(screenHeight * 0.62f))
+                : Math.min(dp(520), Math.round(screenHeight * 0.72f));
+        LinearLayout.LayoutParams params =
+                (LinearLayout.LayoutParams) connectionScroll.getLayoutParams();
+        params.height = setupExpanded ? Math.max(dp(160), preferred) : 0;
+        params.weight = 0;
+        connectionScroll.setLayoutParams(params);
+        connectionScroll.setVisibility(setupExpanded ? View.VISIBLE : View.GONE);
     }
 
     private void requestCameraThenScan() {
@@ -531,6 +558,12 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
         fullscreenCallback = null;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applySetupLayout();
     }
 
     @Override

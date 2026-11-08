@@ -1,4 +1,4 @@
-import { setupDisplayControls, formatMovieTime } from "./display.mjs";
+import { setupDisplayControls, formatMovieTime, seekTargetSeconds } from "./display.mjs";
 import { shouldSeekWhenPaused, calibratedDeviationMs } from "./pause-recovery.mjs";
 import {
   bufferedSecondsAhead, hasStartupBuffer, makePlaybackTelemetry,
@@ -40,7 +40,11 @@ let ws,
   sharedMovie = null,
   sharedMode = false,
   nativeSharedMovie = null,
-  pendingMovieOffer = null;
+  pendingMovieOffer = null,
+  plexConfigured = false,
+  plexLibraries = [],
+  plexMovies = [],
+  controlsTimer;
 const controllerOnly = () => $("controllerOnly").checked;
 const requestedJoinCode = new URLSearchParams(location.search).get("join");
 if (requestedJoinCode && /^\d{6}$/.test(requestedJoinCode)) {
@@ -196,6 +200,187 @@ const nativeConnectionState = (state, detail = "") => {
 const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
+
+function sharedMovieLabel(movie) {
+  if (!movie) return "No movie shared yet. Select Share Movie on a source device.";
+  const label = movie.provider === "plex" ? "Plex movie" : "Shared movie";
+  return `${label} available: ${movie.name} (${movie.size} bytes)`;
+}
+
+function renderPlexPanel() {
+  const canChoose = plexConfigured && connected && host === id;
+  $("plexPanel").hidden = !canChoose;
+  $("plexHint").hidden = plexConfigured;
+}
+
+async function loadPlexLibraries() {
+  const select = $("plexLibrary");
+  const movieSelect = $("plexMovieSelect");
+  $("plexStatus").textContent = "Loading Plex libraries…";
+  movieSelect.replaceChildren(new Option("Choose a library first", ""));
+  movieSelect.disabled = true;
+  try {
+    const response = await fetch("/api/plex/libraries", { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Plex library request failed");
+    plexLibraries = Array.isArray(data.libraries) ? data.libraries : [];
+    select.replaceChildren(new Option("Choose a library", ""));
+    for (const library of plexLibraries)
+      select.add(new Option(library.title, library.id));
+    select.disabled = !plexLibraries.length;
+    if (!plexLibraries.length) {
+      $("plexStatus").textContent = "The Plex server did not return a movie library.";
+      return;
+    }
+    select.value = plexLibraries[0].id;
+    await loadPlexMovies();
+  } catch (error) {
+    plexLibraries = [];
+    select.replaceChildren(new Option("Plex unavailable", ""));
+    select.disabled = true;
+    $("plexStatus").textContent = error.message;
+  }
+}
+
+async function loadPlexMovies() {
+  const library = $("plexLibrary").value;
+  const select = $("plexMovieSelect");
+  plexMovies = [];
+  select.replaceChildren(new Option("Loading movies…", ""));
+  select.disabled = true;
+  if (!library) {
+    select.replaceChildren(new Option("Choose a library first", ""));
+    return;
+  }
+  try {
+    const response = await fetch(
+      `/api/plex/libraries/${encodeURIComponent(library)}/movies`,
+      { cache: "no-store" },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Plex movie request failed");
+    plexMovies = Array.isArray(data.movies) ? data.movies : [];
+    select.replaceChildren(new Option("Choose a movie", ""));
+    for (const movie of plexMovies) {
+      const year = movie.year ? ` (${movie.year})` : "";
+      select.add(new Option(`${movie.title}${year}`, movie.ratingKey));
+    }
+    select.disabled = !plexMovies.length;
+    $("plexStatus").textContent = plexMovies.length
+      ? `${plexMovies.length} movies in ${$("plexLibrary").selectedOptions[0]?.textContent || "library"}.`
+      : "No movies found in this Plex library.";
+  } catch (error) {
+    select.replaceChildren(new Option("Plex unavailable", ""));
+    $("plexStatus").textContent = error.message;
+  }
+}
+
+async function selectPlexMovie() {
+  const ratingKey = $("plexMovieSelect").value;
+  if (!ratingKey) return status("Choose a Plex movie first.");
+  if (!connected || host !== id || !creds) return status("Only the parent can choose the Plex movie.");
+  $("plexUseMovie").disabled = true;
+  $("plexStatus").textContent = "Selecting Plex movie…";
+  try {
+    const response = await fetch("/api/plex/select", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room: creds.code, token: creds.token, ratingKey }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Plex movie could not be selected");
+    $("plexStatus").textContent = `Selected ${data.movie.name}.`;
+    status("Plex movie selected. Prepare every playback screen, then press Play.");
+  } catch (error) {
+    $("plexStatus").textContent = error.message;
+    status(error.message);
+  } finally {
+    $("plexUseMovie").disabled = false;
+  }
+}
+
+function currentRoomPosition() {
+  return state ? targetTime(state, performance.now() + offset) : v.currentTime;
+}
+
+function updatePlayerControls() {
+  const parent = connected && host === id;
+  for (const button of ["rewind", "playerToggle", "forward", "stop"])
+    $(button).disabled = !parent;
+  const playing = !!state?.playing;
+  $("playerToggle").querySelector("use")
+    .setAttribute("href", playing ? "#i-pause" : "#i-play");
+  $("playerToggle").title = playing ? "Pause everyone" : "Play together";
+  $("playerToggle").setAttribute("aria-label", playing ? "Pause everyone" : "Play together");
+  $("playerToggle").classList.toggle("is-playing", playing);
+}
+
+function showPlayerControls(keep = false) {
+  const screen = $("screen");
+  screen.classList.remove("controls-hidden");
+  clearTimeout(controlsTimer);
+  if (keep) return;
+  if (state?.playing && !v.paused)
+    controlsTimer = setTimeout(() => {
+      if (state?.playing && !v.paused) screen.classList.add("controls-hidden");
+    }, 3500);
+}
+
+function seekBy(seconds) {
+  if (!connected || host !== id || !state) return;
+  send({
+    type: "command",
+    action: "seek",
+    position: seekTargetSeconds(currentRoomPosition(), seconds, v.duration),
+  });
+}
+
+$("playerToggle").onclick = () => {
+  if (!connected || host !== id) return;
+  send({
+    type: "command",
+    action: state?.playing ? "pause" : "play",
+    position: currentRoomPosition(),
+  });
+};
+$("rewind").onclick = () => seekBy(-10);
+$("forward").onclick = () => seekBy(10);
+$("stop").onclick = () => {
+  if (connected && host === id) send({ type: "command", action: "stop", position: 0 });
+};
+for (const event of ["pointermove", "focusin"])
+  $("screen").addEventListener(event, () => showPlayerControls());
+$("screen").addEventListener("pointerdown", (event) => {
+  if (event.target.closest("button")) return showPlayerControls();
+  if ($("screen").classList.contains("controls-hidden")) showPlayerControls();
+  else $("screen").classList.add("controls-hidden");
+});
+v.addEventListener("play", () => {
+  updatePlayerControls();
+  showPlayerControls();
+});
+v.addEventListener("pause", () => {
+  updatePlayerControls();
+  showPlayerControls(true);
+});
+for (const event of ["fullscreenchange", "webkitfullscreenchange"])
+  document.addEventListener(event, () => showPlayerControls(true));
+$("plexRefresh").onclick = () => void loadPlexLibraries();
+$("plexLibrary").onchange = () => void loadPlexMovies();
+$("plexUseMovie").onclick = () => void selectPlexMovie();
+
+async function loadPlexStatus() {
+  try {
+    const response = await fetch("/api/plex/status", { cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    plexConfigured = response.ok && data.configured === true;
+    renderPlexPanel();
+    if (plexConfigured) await loadPlexLibraries();
+  } catch {
+    plexConfigured = false;
+    renderPlexPanel();
+  }
+}
 const currentBufferedAheadMs = () =>
   Math.round(bufferedSecondsAhead(v.buffered, v.currentTime) * 1000);
 const bufferedAt = (positionSeconds) =>
@@ -276,7 +461,7 @@ function connect(create = false) {
       sharedMovie = m.sharedMovie || null;
       $("useShared").hidden = !sharedMovie;
       $("sharedStatus").textContent = sharedMovie
-        ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
+        ? sharedMovieLabel(sharedMovie)
         : "No movie shared by this companion; choose a local file.";
       // A real companion-shared movie is the default source on every screen,
       // even if a local file was selected in a previous session. A user may
@@ -326,12 +511,13 @@ function connect(create = false) {
       const nextSource = m.sharedMovie || null;
       const sourceChanged = nextSource?.url !== sharedMovie?.url ||
         nextSource?.name !== sharedMovie?.name ||
-        nextSource?.size !== sharedMovie?.size;
+        nextSource?.size !== sharedMovie?.size ||
+        nextSource?.provider !== sharedMovie?.provider;
       if (sourceChanged) {
         sharedMovie = nextSource;
         $("useShared").hidden = !sharedMovie;
-        $("sharedStatus").textContent = sharedMovie
-          ? `Shared movie available: ${sharedMovie.name} (${sharedMovie.size} bytes)`
+        $("sharedStatus").textContent = nextSource
+          ? sharedMovieLabel(nextSource)
           : "No movie shared yet. Select Share Movie on a source device.";
         if (!sharedMovie && sharedMode) {
           // The source disconnected or stopped sharing. Drop the dead stream
@@ -353,9 +539,11 @@ function connect(create = false) {
       host = m.host;
       peers = m.players;
       renderInvite();
-      for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
+      renderPlexPanel();
+      updatePlayerControls();
+      for (const b of ["play", "pause", "seek"])
         $(b).disabled = host !== id;
-      for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
+      if (!m.state.playing) showPlayerControls(true);
       $("deviceCount").textContent = m.players.length;
       $("players").replaceChildren(
         ...m.players.map((p) => {
@@ -432,6 +620,7 @@ function connect(create = false) {
           status("Seeking shared movie. Buffering the new position…");
         }
         display.refresh();
+        updatePlayerControls();
         status(
           autoplayBlocked
             ? "Tap Prepare on this screen to allow playback with sound."
@@ -450,6 +639,8 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    updatePlayerControls();
+    renderPlexPanel();
     nativeConnectionState("disconnected", creds ? "Room connection lost; reconnecting" : "Room connection lost");
     $("connectionPill").textContent = creds ? "Reconnecting" : "Not connected";
     if (!creds) $("connectionDetails").open = true;
@@ -729,8 +920,7 @@ for (const action of ["play", "pause", "seek"])
             ? targetTime(state, performance.now() + offset)
             : v.currentTime,
     });
-$("fsPlay").onclick = () => $("play").click();
-$("fsPause").onclick = () => $("pause").click();
+
 function renderTiming() {
   $("timing").value = timingDelayMs;
   $("timingValue").textContent =
@@ -761,6 +951,7 @@ $("timingReset").onclick = () => setTiming(0);
 $("fsEarlier").onclick = () => setTiming(timingDelayMs - 5);
 $("fsLater").onclick = () => setTiming(timingDelayMs + 5);
 renderTiming();
+void loadPlexStatus();
 document.body.classList.toggle("controllerMode", controllerOnly());
 $("volume").oninput = () => {
   v.volume = Number($("volume").value);

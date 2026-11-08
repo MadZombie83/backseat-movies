@@ -1,3 +1,12 @@
+export function seekTargetSeconds(position, deltaSeconds, duration) {
+  const current = Number(position);
+  const delta = Number(deltaSeconds);
+  if (!Number.isFinite(current) || !Number.isFinite(delta)) return 0;
+  const max = Number(duration);
+  const upper = Number.isFinite(max) && max > 0 ? max : Infinity;
+  return Math.max(0, Math.min(upper, current + delta));
+}
+
 export function formatMovieTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--.---";
   const totalMs = Math.floor(seconds * 1000);

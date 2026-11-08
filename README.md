@@ -84,11 +84,25 @@ node tests/browser.mjs          # existing local-file regression
 
 Do not merge into the working package branches before Codex review and real Fire HD 10 / Android / Linux testing.
 
+## Plex source (companion-side direct play)
+
+Plex is supported as an explicit companion source. Start the Node companion with the Plex server origin and token:
+
+```sh
+PLEX_URL="http://192.168.1.20:32400" PLEX_TOKEN="your-plex-token" HOST=0.0.0.0 npm start
+```
+
+Then create a room as the parent and open **Plex library** under **Movie source**. Choose a movie library and movie, then select **Use selected Plex movie**. The companion forwards byte ranges from the Plex file part; it does not expose the Plex token, raw part path, or Plex server credentials to the browser. Clients receive only a room/member-scoped `/plex-stream/...` URL.
+
+This is **direct play**. The Plex file's container and codecs must be playable by the browser: MP4/H.264/AAC is the recommended starting point. MKV, unusual audio codecs and 4K bitrates can fail or stutter; there is no Plex transcoder or FFmpeg conversion in this branch. The Plex server must be reachable from the companion over the LAN (or over the network supplied by the user's normal hotspot).
+
+A phone's **local-only** Android hotspot deliberately has no upstream Internet. Android's public local-only hotspot API cannot create an Internet-sharing hotspot, and the Android app still does not host the room coordinator. A system Internet hotspot can be enabled by the user, but the supported Plex-to-room path remains the companion process above; the phone can still serve a picked local movie file as before.
+
 ## What this prototype does
 
-Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, adaptive rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
+Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, adaptive rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; a WebRTC signaling/data-channel connectivity probe; and a companion-side Plex direct-play source picker.
 
-**This is not yet verified on either 2022 Fire 7 tablet.** See [verification](docs/VERIFICATION.md), [Fire 7 test guide](docs/FIRE7-TEST.md), [architecture](docs/ARCHITECTURE.md), and [browser investigation](docs/BROWSER-INVESTIGATION.md). The icon is an original temporary SVG, not the previously approved logo asset.
+**This is not yet verified on either 2022 Fire 7 tablet.** See [verification](docs/VERIFICATION.md), [Fire 7 test guide](docs/FIRE7-TEST.md), [architecture](docs/ARCHITECTURE.md), and [browser investigation](docs/BROWSER-INVESTIGATION.md). The existing Backseat Movies brand icon is used for the installed shell and splash assets.
 
 ## Offline PWA versus offline session
 
@@ -110,7 +124,7 @@ node tests/browser.mjs
 
 Use on a trusted private LAN only. Session codes are convenience pairing, not strong authentication; anyone who knows a code can join. HTTP does not encrypt tokens. Parent privileges use a random resume token. There is an Origin check, message size/rate limit and no media upload endpoint. No persistence: restarting the companion clears all sessions. Sessions expire after two hours of inactivity. A disconnected child retains its seat for a minute; parent identity is retained until expiry, and there is no automatic parent transfer. Need a fresh parent? Start a new session.
 
-No native app, auto-discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, Plex, protected streaming, or DRM bypass is implemented. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).
+No native app, auto-discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, protected streaming, or DRM bypass is implemented. Plex direct-play metadata and streaming are available only when explicitly configured on the companion. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).
 
 ## Share Movie and Controller Only (draft PR; unmerged)
 

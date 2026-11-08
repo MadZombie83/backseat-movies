@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
+import { Readable } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { VERSION, validPosition, targetTime, normalizeDelay } from "../public/sync.mjs";
 import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
 import { requiredStartupSeconds } from "../public/playback-metrics.mjs";
+import { createPlexClient, plexConfigFromEnv } from "./plex.mjs";
 const assets = new Map(
   [
     "index.html",
@@ -100,12 +102,119 @@ const mime = {
   webmanifest: "application/manifest+json",
   svg: "image/svg+xml",
 };
+
+function sendJson(res, status, value) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(JSON.stringify(value));
+}
+
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    // A TLS-terminating reverse proxy forwards HTTP to this server while the
+    // browser correctly sends an https:// Origin. Rejecting that breaks an
+    // otherwise same-host room or Plex request, so validate the host instead
+    // of assuming this process owns the browser-facing scheme.
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+function readJsonBody(req, limit = 8192) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    let size = 0;
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => {
+      size += Buffer.byteLength(chunk);
+      if (size > limit) {
+        reject(new Error("Request body too large"));
+        req.destroy();
+        return;
+      }
+      body += chunk;
+    });
+    req.on("end", () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+// Proxy only the selected Plex part. The Plex token remains on this server;
+// clients receive a room-, member- and token-scoped URL instead.
+async function proxyPlexMovie(req, res, movie, plex) {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405, { Allow: "GET, HEAD" });
+    res.end();
+    return;
+  }
+  let upstream;
+  try {
+    upstream = await plex.stream(movie.streamPath, {
+      method: req.method,
+      range: req.headers.range,
+    });
+  } catch {
+    sendJson(res, 502, { error: "Plex stream is unavailable" });
+    return;
+  }
+  if (![200, 206, 416].includes(upstream.status)) {
+    try { await upstream.body?.cancel(); } catch {}
+    sendJson(res, 502, { error: "Plex stream request failed" });
+    return;
+  }
+  const headers = {
+    "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+  };
+  for (const name of [
+    "content-type", "content-length", "content-range", "last-modified", "etag",
+  ]) {
+    const value = upstream.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  if (!headers["content-type"])
+    headers["content-type"] = movie.contentType || "video/mp4";
+  res.writeHead(upstream.status, headers);
+  if (req.method === "HEAD" || upstream.status === 416 || !upstream.body) {
+    try { await upstream.body?.cancel(); } catch {}
+    res.end();
+    return;
+  }
+  // Destroying the Node readable cancels the web stream. Do not call
+  // upstream.body.cancel() directly here: Readable.fromWeb owns the lock.
+  const stream = Readable.fromWeb(upstream.body);
+  res.on("close", () => {
+    if (!res.writableEnded) stream.destroy();
+  });
+  stream.on("error", () => res.destroy()).pipe(res);
+}
 export function createApp({
   now = () => performance.now(),
   sharedMoviePath = process.env.BACKSEAT_SHARED_MOVIE,
+  plex = (() => {
+    const config = plexConfigFromEnv();
+    return config ? createPlexClient(config) : null;
+  })(),
 } = {}) {
   const rooms = new Map();
   let sharedMovie = openSharedMovie(sharedMoviePath);
+  let plexMovie = null;
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
     if (path === "/connect-info") {
@@ -113,13 +222,100 @@ export function createApp({
       // bridge or VPN addresses in a room QR. Native hosts still require the
       // same room code. The browser can also accept a manually corrected
       // private address when interface detection is incomplete.
-      const info = connectInfo();
-      res.writeHead(200, {
-        "Content-Type": "application/json",
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
+      sendJson(res, 200, connectInfo());
+      return;
+    }
+    if (path === "/api/plex/status") {
+      sendJson(res, 200, { configured: !!plex });
+      return;
+    }
+    if (path === "/api/plex/libraries") {
+      if (!plex) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
+      void plex.libraries()
+        .then((libraries) => sendJson(res, 200, { libraries }))
+        .catch(() => sendJson(res, 502, { error: "Plex library request failed" }));
+      return;
+    }
+    const plexLibrary = /^\/api\/plex\/libraries\/(\d+)\/movies$/.exec(path);
+    if (plexLibrary) {
+      if (!plex) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
+      void plex.movies(plexLibrary[1])
+        .then((movies) => sendJson(res, 200, { movies }))
+        .catch(() => sendJson(res, 502, { error: "Plex movie request failed" }));
+      return;
+    }
+    if (path === "/api/plex/select") {
+      if (req.method !== "POST") {
+        res.writeHead(405, { Allow: "POST" });
+        res.end();
+        return;
+      }
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: "Origin denied" });
+        return;
+      }
+      if (!plex) {
+        sendJson(res, 503, { error: "Plex is not configured on this companion" });
+        return;
+      }
+      void (async () => {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid Plex selection" });
+        }
+        const room = rooms.get(String(body.room || ""));
+        const member = room && [...room.members.values()].find(
+          (entry) => entry.token === body.token,
+        );
+        if (!room || !member || room.host !== member.id) {
+          sendJson(res, 403, { error: "Only the parent can choose the Plex movie" });
+          return;
+        }
+        const selected = await plex.movie(String(body.ratingKey || ""));
+        if (!selected || !selected.size) throw new Error("Plex movie has no playable part");
+        plexMovie = selected;
+        sharedMovie = null;
+        for (const active of rooms.values()) {
+          active.source = null;
+          pause(active, "Plex movie selected; prepare every playback screen");
+          for (const m of active.members.values()) {
+            m.ready = m.role === "controller";
+            m.media = null;
+            m.playback = null;
+            m.bufferAheadMs = null;
+            m.streaming = false;
+          }
+          broadcast(active);
+        }
+        sendJson(res, 200, {
+          movie: { name: selected.name, size: selected.size },
+        });
+      })().catch(() => {
+        if (!res.headersSent) sendJson(res, 502, { error: "Plex movie could not be selected" });
+        else res.destroy();
       });
-      res.end(JSON.stringify(info));
+      return;
+    }
+    if (path.startsWith("/plex-stream/")) {
+      const parts = path.split("/");
+      const room = parts.length === 4 ? rooms.get(parts[2]) : null;
+      const member = room && [...room.members.values()].find(
+        (entry) => entry.streamToken === parts[3],
+      );
+      if (!plexMovie || !member || !member.ws) {
+        res.writeHead(404, {
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        });
+        res.end("Not found");
+        return;
+      }
+      void proxyPlexMovie(req, res, plexMovie, plex).catch(() => {
+        if (!res.headersSent) sendJson(res, 502, { error: "Plex stream is unavailable" });
+        else res.destroy();
+      });
       return;
     }
     if (path.startsWith("/stream/")) {
@@ -170,6 +366,10 @@ export function createApp({
       ws.send(JSON.stringify({ v: VERSION, ...msg }));
   };
   const movieFor = (r, member) => r.source?.movie ||
+    (plexMovie ? {
+      url: `/plex-stream/${r.code}/${member.streamToken}`,
+      name: plexMovie.name, size: plexMovie.size, provider: "plex",
+    } : null) ||
     (sharedMovie ? {
       url: `/stream/${r.code}/${member.streamToken}`,
       name: sharedMovie.name, size: sharedMovie.size,
@@ -210,6 +410,7 @@ export function createApp({
   const setSharedMovie = (path) => {
     const next = openSharedMovie(path);
     sharedMovie = next;
+    plexMovie = null;
     for (const room of rooms.values()) {
       room.source = null;
       pause(room, "Movie source changed; prepare playback screens again");
@@ -237,11 +438,7 @@ export function createApp({
     broadcast(room);
   };
   wss.on("connection", (ws, req) => {
-    if (
-      req.headers.origin &&
-      req.headers.origin !==
-        `${process.env.TLS_CERT ? "https" : "http"}://${req.headers.host}`
-    ) {
+    if (!sameOrigin(req)) {
       ws.close(1008, "Origin denied");
       return;
     }
@@ -465,10 +662,21 @@ export function createApp({
           if (member.id !== room.host)
             return fail("Only the parent screen controls playback");
           if (
-            !["play", "pause", "seek"].includes(m.action) ||
-            !validPosition(m.position)
+            !["play", "pause", "seek", "stop"].includes(m.action) ||
+            (m.action !== "stop" && !validPosition(m.position))
           )
             return fail("Invalid playback command");
+          if (m.action === "stop") {
+            room.state = {
+              seq: room.state.seq + 1,
+              position: 0,
+              at: now(),
+              playing: false,
+              reason: "Stopped. Parent can play from the beginning.",
+            };
+            broadcast(room);
+            return;
+          }
           const players = [...room.members.values()].filter((p) => p.role !== "controller"),
             base = players.find((p) => p.media)?.media;
           if (m.action === "play") {
@@ -574,7 +782,7 @@ export function createApp({
     clearInterval(telemetryTimer);
     wss.close();
   });
-  return { server, wss, rooms, setSharedMovie };
+  return { server, wss, rooms, setSharedMovie, get plexMovie() { return plexMovie; } };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createApp();
