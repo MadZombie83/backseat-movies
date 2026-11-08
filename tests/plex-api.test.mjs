@@ -20,7 +20,7 @@ async function client(url, hello) {
   return { ws, wait };
 }
 
-test("parent can select a Plex movie and clients receive only a scoped stream URL", async (t) => {
+test("any joined screen can select a Plex movie and clients receive only a scoped stream URL", async (t) => {
   const streamed = [];
   const plex = {
     libraries: async () => [{ id: "1", title: "Movies" }],
@@ -74,20 +74,20 @@ test("parent can select a Plex movie and clients receive only a scoped stream UR
   const movies = await fetch(`${root}/api/plex/libraries/1/movies`);
   assert.deepEqual((await movies.json()).movies[0].title, "Frosty");
 
-  const forbidden = await fetch(`${root}/api/plex/select`, {
+  const unjoined = await fetch(`${root}/api/plex/select`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: root },
     body: JSON.stringify({
-      room: parentWelcome.code, token: childWelcome.token, ratingKey: "42",
+      room: parentWelcome.code, token: "not-a-room-token", ratingKey: "42",
     }),
   });
-  assert.equal(forbidden.status, 403);
+  assert.equal(unjoined.status, 403);
 
   const selected = await fetch(`${root}/api/plex/select`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: root },
     body: JSON.stringify({
-      room: parentWelcome.code, token: parentWelcome.token, ratingKey: "42",
+      room: parentWelcome.code, token: childWelcome.token, ratingKey: "42",
     }),
   });
   assert.equal(selected.status, 200);

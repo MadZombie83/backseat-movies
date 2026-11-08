@@ -3,4 +3,5 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("backseatDesktop", Object.freeze({
   shareMovie: () => ipcRenderer.invoke("backseat:share-movie"),
+  openExternal: (url) => ipcRenderer.invoke("backseat:open-external", String(url)),
 }));

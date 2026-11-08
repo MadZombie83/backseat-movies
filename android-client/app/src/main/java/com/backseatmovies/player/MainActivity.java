@@ -463,6 +463,34 @@ public final class MainActivity extends Activity {
         public void connectionState(String state, String detail) {
             runOnUiThread(() -> applyWebConnectionState(state, detail));
         }
+
+        @JavascriptInterface
+        public void openExternal(String url) {
+            runOnUiThread(() -> openTrustedExternal(url));
+        }
+    }
+
+    private void openTrustedExternal(String rawUrl) {
+        if (connectedOrigin == null ||
+                !connectedOrigin.equals(InvitePolicy.originOf(player.getUrl()))) {
+            status.setText("Connect to a trusted companion before opening Plex sign-in.");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(String.valueOf(rawUrl));
+            String host = uri.getHost();
+            if (!"https".equals(uri.getScheme()) || host == null ||
+                    !(host.equals("plex.tv") || host.equals("app.plex.tv") ||
+                      host.equals("www.plex.tv"))) {
+                status.setText("Plex sign-in opened only from a trusted Plex URL.");
+                setSetupExpanded(true);
+                return;
+            }
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (Exception error) {
+            status.setText("Could not open the Plex sign-in page: " + error.getMessage());
+            setSetupExpanded(true);
+        }
     }
 
     private void openNativeMoviePicker() {

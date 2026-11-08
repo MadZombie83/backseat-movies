@@ -9,7 +9,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import { VERSION, validPosition, targetTime, normalizeDelay } from "../public/sync.mjs";
 import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
 import { requiredStartupSeconds } from "../public/playback-metrics.mjs";
-import { createPlexClient, plexConfigFromEnv } from "./plex.mjs";
+import { plexBaseFromEnv, plexConfigFromEnv } from "./plex.mjs";
+import { createPlexAuth, PlexAuthError } from "./plex-auth.mjs";
 const assets = new Map(
   [
     "index.html",
@@ -207,12 +208,23 @@ async function proxyPlexMovie(req, res, movie, plex) {
 export function createApp({
   now = () => performance.now(),
   sharedMoviePath = process.env.BACKSEAT_SHARED_MOVIE,
-  plex = (() => {
-    const config = plexConfigFromEnv();
-    return config ? createPlexClient(config) : null;
-  })(),
+  plex = null,
+  plexAuth = null,
 } = {}) {
   const rooms = new Map();
+  const auth = plexAuth || createPlexAuth({
+    baseUrl: plexBaseFromEnv(),
+    token: plexConfigFromEnv()?.token || "",
+  });
+  let activePlex = plex || auth.client;
+  const currentPlex = () => activePlex || auth.client;
+  const memberFromBody = (body) => {
+    const room = rooms.get(String(body?.room || ""));
+    const member = room && [...room.members.values()].find(
+      (entry) => entry.token === body?.token,
+    );
+    return { room, member };
+  };
   let sharedMovie = openSharedMovie(sharedMoviePath);
   let plexMovie = null;
   const handler = (req, res) => {
@@ -226,22 +238,66 @@ export function createApp({
       return;
     }
     if (path === "/api/plex/status") {
-      sendJson(res, 200, { configured: !!plex });
+      sendJson(res, 200, { configured: !!currentPlex() });
       return;
     }
     if (path === "/api/plex/libraries") {
-      if (!plex) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
-      void plex.libraries()
+      const active = currentPlex();
+      if (!active) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
+      void active.libraries()
         .then((libraries) => sendJson(res, 200, { libraries }))
         .catch(() => sendJson(res, 502, { error: "Plex library request failed" }));
       return;
     }
     const plexLibrary = /^\/api\/plex\/libraries\/(\d+)\/movies$/.exec(path);
     if (plexLibrary) {
-      if (!plex) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
-      void plex.movies(plexLibrary[1])
+      const active = currentPlex();
+      if (!active) return sendJson(res, 503, { error: "Plex is not configured on this companion" });
+      void active.movies(plexLibrary[1])
         .then((movies) => sendJson(res, 200, { movies }))
         .catch(() => sendJson(res, 502, { error: "Plex movie request failed" }));
+      return;
+    }
+    if (path === "/api/plex/auth/start" || path === "/api/plex/auth/status" || path === "/api/plex/auth/cancel") {
+      if (req.method !== "POST") {
+        res.writeHead(405, { Allow: "POST" });
+        res.end();
+        return;
+      }
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: "Origin denied" });
+        return;
+      }
+      void (async () => {
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch {
+          return sendJson(res, 400, { error: "Invalid Plex sign-in request" });
+        }
+        const { room, member } = memberFromBody(body);
+        if (!room || !member || room.host !== member.id) {
+          sendJson(res, 403, { error: "Only the parent can sign in to Plex on this companion" });
+          return;
+        }
+        let result;
+        if (path.endsWith("/start")) result = await auth.start();
+        else if (path.endsWith("/status")) result = await auth.poll();
+        else result = auth.cancel();
+        const nextPlex = auth.client;
+        if (nextPlex && nextPlex !== activePlex) {
+          activePlex = nextPlex;
+          for (const active of rooms.values()) broadcast(active);
+        }
+        sendJson(res, 200, result);
+      })().catch((error) => {
+        if (res.headersSent) return res.destroy();
+        sendJson(
+          res,
+          error instanceof PlexAuthError ? error.status : 502,
+          { error: error instanceof PlexAuthError ? error.message : "Plex sign-in failed" },
+        );
+      });
       return;
     }
     if (path === "/api/plex/select") {
@@ -254,7 +310,8 @@ export function createApp({
         sendJson(res, 403, { error: "Origin denied" });
         return;
       }
-      if (!plex) {
+      const active = currentPlex();
+      if (!active) {
         sendJson(res, 503, { error: "Plex is not configured on this companion" });
         return;
       }
@@ -265,15 +322,12 @@ export function createApp({
         } catch {
           return sendJson(res, 400, { error: "Invalid Plex selection" });
         }
-        const room = rooms.get(String(body.room || ""));
-        const member = room && [...room.members.values()].find(
-          (entry) => entry.token === body.token,
-        );
-        if (!room || !member || room.host !== member.id) {
-          sendJson(res, 403, { error: "Only the parent can choose the Plex movie" });
+        const { room, member } = memberFromBody(body);
+        if (!room || !member) {
+          sendJson(res, 403, { error: "Join the room before choosing the Plex movie" });
           return;
         }
-        const selected = await plex.movie(String(body.ratingKey || ""));
+        const selected = await active.movie(String(body.ratingKey || ""));
         if (!selected || !selected.size) throw new Error("Plex movie has no playable part");
         plexMovie = selected;
         sharedMovie = null;
@@ -304,7 +358,8 @@ export function createApp({
       const member = room && [...room.members.values()].find(
         (entry) => entry.streamToken === parts[3],
       );
-      if (!plexMovie || !member || !member.ws) {
+      const active = currentPlex();
+      if (!plexMovie || !member || !member.ws || !active) {
         res.writeHead(404, {
           "Cache-Control": "no-store",
           "Referrer-Policy": "no-referrer",
@@ -312,7 +367,7 @@ export function createApp({
         res.end("Not found");
         return;
       }
-      void proxyPlexMovie(req, res, plexMovie, plex).catch(() => {
+      void proxyPlexMovie(req, res, plexMovie, active).catch(() => {
         if (!res.headersSent) sendJson(res, 502, { error: "Plex stream is unavailable" });
         else res.destroy();
       });
@@ -392,6 +447,7 @@ export function createApp({
     })),
     host: r.host,
     code: r.code,
+    plexConfigured: !!currentPlex(),
   });
   const broadcast = (r) => {
     for (const m of r.members.values()) send(m.ws, snapshot(r, m));
@@ -490,6 +546,7 @@ export function createApp({
           member = m.token
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
+          const rejoined = !!member;
           if (!member) {
             if (room.members.size >= 5 ||
                 (m.role !== "controller" &&
@@ -533,7 +590,10 @@ export function createApp({
           member.playback = null;
           member.bufferAheadMs = null;
           room.touched = now();
-          pause(room, "A screen joined; prepare it, then parent presses Play");
+          // A token rejoin is a reconnect, not a new screen. Keeping the room
+          // clock running prevents a minimized window or a short network drop
+          // from forcing every other screen to pause and prepare again.
+          if (!rejoined) pause(room, "A screen joined; prepare it, then parent presses Play");
           send(ws, {
             type: "welcome",
             id: member.id,
@@ -541,6 +601,7 @@ export function createApp({
             code: room.code,
             role: member.role,
             sharedMovie: movieFor(room, member),
+            plexConfigured: !!currentPlex(),
           });
           broadcast(room);
           return;
@@ -740,7 +801,11 @@ export function createApp({
             m.streaming = false;
           }
           pause(room, "Shared movie source disconnected; choose another source");
-        } else pause(room, `${member.name} disconnected`);
+        } else {
+          // A minimized, backgrounded or briefly disconnected playback screen
+          // must not stop the movie. Keep the authoritative room clock moving;
+          // the screen reconnects and resumes from the same state.
+        }
         broadcast(room);
       }
     });

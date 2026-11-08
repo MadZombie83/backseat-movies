@@ -184,20 +184,26 @@
         <p id="sharedStatus" role="status"></p>
           <details id="plexPanel" class="plexPanel" hidden>
             <summary>Plex library</summary>
-            <p class="smallnote">Pick a movie from the companion's configured Plex server. The Plex token stays on the companion; only this room's stream URLs are shared.</p>
-            <div class="plexControls">
+            <div id="plexAuth" class="plexAuth" hidden>
+              <p id="plexAuthStatus" role="status" class="smallnote"></p>
+              <button id="plexSignIn" class="secondaryButton" type="button" hidden>Sign in to Plex</button>
+              <button id="plexOpenAuth" class="textButton" type="button" hidden>Open Plex sign-in</button>
+              <button id="plexCancelAuth" class="textButton" type="button" hidden>Cancel Plex sign-in</button>
+            </div>
+            <p class="smallnote">Pick a movie from the companion's Plex server. Any joined screen can choose once the parent signs in; the Plex token stays on the companion and only this room's stream URLs are shared.</p>
+            <div id="plexLibraryControls" class="plexControls">
               <label class="field">Library
                 <select id="plexLibrary" aria-label="Plex movie library"></select>
               </label>
               <button id="plexRefresh" class="textButton" type="button">Refresh libraries</button>
             </div>
-            <label class="field">Movie
+            <label id="plexMovieField" class="field">Movie
               <select id="plexMovieSelect" aria-label="Plex movie"></select>
             </label>
             <button id="plexUseMovie" class="secondaryButton" type="button">Use selected Plex movie</button>
             <p id="plexStatus" role="status" class="smallnote"></p>
           </details>
-          <p id="plexHint" class="smallnote" hidden>Plex is not configured. Start the companion with <code>PLEX_URL</code> and <code>PLEX_TOKEN</code> to choose a movie here.</p>
+          <p id="plexHint" class="smallnote" hidden>Plex is not signed in. The parent can sign in from this panel; no token copying is needed.</p>
           <p id="media" class="mediaStatus">No movie selected</p>
       </section>
 

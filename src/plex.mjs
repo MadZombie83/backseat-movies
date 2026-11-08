@@ -31,8 +31,12 @@ export function normalizePlexBase(value) {
   }
 }
 
+export function plexBaseFromEnv(env = process.env) {
+  return normalizePlexBase(env.PLEX_URL || env.PLEX_SERVER);
+}
+
 export function plexConfigFromEnv(env = process.env) {
-  const baseUrl = normalizePlexBase(env.PLEX_URL || env.PLEX_SERVER);
+  const baseUrl = plexBaseFromEnv(env);
   const token = typeof env.PLEX_TOKEN === "string" ? env.PLEX_TOKEN.trim() : "";
   if (!baseUrl || !token) return null;
   return { baseUrl, token };
