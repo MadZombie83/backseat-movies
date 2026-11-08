@@ -1,6 +1,7 @@
 import http from "node:http";
 import https from "node:https";
 import { readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomBytes, randomInt } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
@@ -14,6 +15,8 @@ const assets = new Map(
     "display.mjs",
     "vendor/NoSleep.min.js",
     "vendor/NoSleep.LICENSE.txt",
+    "vendor/qrcode.js",
+    "vendor/qrcode.LICENSE.txt",
     "sync.mjs",
     "rolling-cache.mjs",
     "playback-metrics.mjs",
@@ -47,6 +50,48 @@ export function validateMobileOffer(movie) {
     return { name: movie.name, size: movie.size, url: url.href };
   } catch { return null; }
 }
+// Interfaces that are virtual, container-only, or VPN tunnels must never be
+// offered as the preferred address for a room QR. The address range check
+// alone is insufficient because Docker and VPNs commonly use 10/8 or 172.16/12.
+const VIRTUAL_INTERFACE =
+  /^(?:docker|podman|br-|veth|virbr|vmnet|vboxnet|vnet|tun|tap|wg|tailscale|zerotier|zt|utun|ppp|ipsec|nordlynx|mullvad|proton|ham|lxc|lxd|incus|kube|cni|flannel|cali|lo|awdl|llw|bridge\d*|vethernet|hyper-v|virtualbox|vmware)/i;
+
+export function isPrivateLanIPv4(address) {
+  const parts = String(address).split(".").map(Number);
+  return parts.length === 4 &&
+    parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (parts[0] === 10 ||
+      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
+      (parts[0] === 192 && parts[1] === 168));
+}
+
+function interfacePriority(name) {
+  const lower = String(name).toLowerCase();
+  if (/^(wl|wifi|wlan)/.test(lower)) return 0;
+  if (/^(en|eth|eno|enp|ens)/.test(lower)) return 1;
+  return 2;
+}
+
+export function connectInfo(network = networkInterfaces()) {
+  const found = new Map();
+  for (const [name, items] of Object.entries(network || {})) {
+    if (VIRTUAL_INTERFACE.test(name)) continue;
+    for (const item of items || []) {
+      if (!item || item.internal || item.family !== "IPv4" ||
+          !isPrivateLanIPv4(item.address)) continue;
+      const previous = found.get(item.address);
+      if (!previous || interfacePriority(name) < interfacePriority(previous.interface))
+        found.set(item.address, { address: item.address, interface: name });
+    }
+  }
+  const entries = [...found.values()].sort((a, b) =>
+    interfacePriority(a.interface) - interfacePriority(b.interface) ||
+    a.address.localeCompare(b.address));
+  return {
+    addresses: entries.map((entry) => entry.address),
+    preferred: entries[0]?.address || null,
+  };
+}
 const mime = {
   html: "text/html",
   mjs: "text/javascript",
@@ -63,6 +108,20 @@ export function createApp({
   let sharedMovie = openSharedMovie(sharedMoviePath);
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
+    if (path === "/connect-info") {
+      // LAN-only invite addresses: never embed localhost, public, container
+      // bridge or VPN addresses in a room QR. Native hosts still require the
+      // same room code. The browser can also accept a manually corrected
+      // private address when interface detection is incomplete.
+      const info = connectInfo();
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(JSON.stringify(info));
+      return;
+    }
     if (path.startsWith("/stream/")) {
       const parts = path.split("/");
       const room = parts.length === 4 ? rooms.get(parts[2]) : null;
@@ -159,6 +218,7 @@ export function createApp({
         m.media = null;
         m.playback = null;
         m.bufferAheadMs = null;
+        m.streaming = false;
       }
       broadcast(room);
     }
@@ -172,6 +232,7 @@ export function createApp({
       m.media = null;
       m.playback = null;
       m.bufferAheadMs = null;
+      m.streaming = false;
     }
     broadcast(room);
   };
@@ -249,6 +310,25 @@ export function createApp({
             };
             room.members.set(member.id, member);
             if (!room.host) room.host = member.id;
+          } else {
+            // A token rejoin must adopt the role the client is actually in.
+            // Otherwise a controller-only screen can reconnect as a playback
+            // screen (and block readiness forever), or the reverse.
+            const requestedRole = m.role === "controller" ? "controller" : "play";
+            const otherPlayers = [...room.members.values()].filter(
+              (p) => p.id !== member.id && p.role !== "controller",
+            ).length;
+            if (
+              requestedRole !== member.role &&
+              (requestedRole === "controller" || otherPlayers < 4)
+            ) {
+              member.role = requestedRole;
+              member.media = null;
+              member.streaming = false;
+            }
+            // If every playback seat is taken, keep the previous role; the
+            // welcome carries the authoritative role so the client can sync
+            // its Controller Only checkbox instead of disagreeing with us.
           }
           if (member.ws) member.ws.close(1000, "Replaced by rejoin");
           member.ws = ws;
@@ -262,6 +342,7 @@ export function createApp({
             id: member.id,
             token: member.token,
             code: room.code,
+            role: member.role,
             sharedMovie: movieFor(room, member),
           });
           broadcast(room);
@@ -310,7 +391,8 @@ export function createApp({
           member.media =
             m.media &&
             typeof m.media.size === "number" &&
-            Number.isFinite(m.media.duration)
+            Number.isFinite(m.media.duration) &&
+            m.media.duration > 0
               ? { size: m.media.size, duration: m.media.duration }
               : null;
           member.streaming = m.streaming === true;
@@ -327,14 +409,14 @@ export function createApp({
                 requiredStartupSeconds(member.positionMs / 1000,
                   member.media.duration) * 1000))
             member.ready = false;
-          if (!member.ready) pause(room, "A playback screen is not ready");
+          if (!member.ready) pause(room, `${member.name} needs preparation or buffer recovery`);
           broadcast(room);
         } else if (m.type === "buffer") {
           if (member.role === "controller") return;
           member.ready = false;
           pause(
             room,
-            "A screen is buffering; wait until ready, then parent presses Play",
+            `${member.name} is buffering; wait until ready, then parent presses Play`,
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
@@ -367,6 +449,18 @@ export function createApp({
           const peer = room.members.get(m.to);
           if (peer && JSON.stringify(m.data).length < 10000)
             send(peer.ws, { type: "signal", from: member.id, data: m.data });
+        } else if (m.type === "remove-offline") {
+          if (member.id !== room.host) return fail("Only the parent can remove a disconnected screen");
+          const stale = room.members.get(m.to);
+          if (!stale || stale.id === room.host || stale.ws) {
+            return fail("That screen is no longer disconnected");
+          }
+          // A disconnected participant remains in the room temporarily for
+          // reconnect. Only a deliberate parent action excludes it from the
+          // all-players-ready Play gate. Revokes its previous stream token.
+          room.members.delete(stale.id);
+          room.touched = now();
+          broadcast(room);
         } else if (m.type === "command") {
           if (member.id !== room.host)
             return fail("Only the parent screen controls playback");
@@ -376,24 +470,32 @@ export function createApp({
           )
             return fail("Invalid playback command");
           const players = [...room.members.values()].filter((p) => p.role !== "controller"),
-            base = players[0]?.media;
-          if (
-            m.action === "play" &&
-            (players.length === 0 || !base ||
-              players.some(
-                (p) =>
-                  !p.ws ||
-                  !p.ready ||
-                  !p.media ||
+            base = players.find((p) => p.media)?.media;
+          if (m.action === "play") {
+            const problems = [];
+            if (!players.length) problems.push("No playback screens joined");
+            for (const p of players) {
+              const device = p.name.replace(/[<>]/g, "").slice(0, 30) || "Screen";
+              if (!p.ws) {
+                problems.push(`${device}: disconnected (parent can remove offline screen)`);
+              } else if (!p.media) {
+                problems.push(`${device}: movie not loaded; tap Prepare`);
+              } else if (!base ||
                   p.media.size !== base.size ||
-                  Math.abs(p.media.duration - base.duration) > 0.5 ||
-                  (p.streaming && (p.bufferAheadMs ?? 0) + 150 < requiredStartupSeconds(m.position,
-                    p.media.duration) * 1000),
-              ))
-          )
-            return fail(
-              "Every screen must be connected, prepared, buffered for startup, and have matching movie size and duration",
-            );
+                  Math.abs(p.media.duration - base.duration) > 0.5) {
+                problems.push(`${device}: movie does not match other players`);
+              } else if (!p.ready) {
+                problems.push(`${device}: needs preparation or buffer recovery`);
+              } else if (p.streaming) {
+                const needed = requiredStartupSeconds(m.position, p.media.duration);
+                if (needed === null ||
+                    (p.bufferAheadMs ?? 0) + 150 < needed * 1000) {
+                  problems.push(`${device}: buffered ${((p.bufferAheadMs ?? 0) / 1000).toFixed(1)}s, need ${(needed ?? 2).toFixed(1)}s at restart`);
+                }
+              }
+            }
+            if (problems.length) return fail("Cannot resume: " + problems.join("; "));
+          }
           room.state = {
             seq: room.state.seq + 1,
             position: m.position,
@@ -416,6 +518,9 @@ export function createApp({
         member.playback = null;
         member.bufferAheadMs = null;
         member.left = now();
+        // A reconnecting source re-announces its movie; never keep a stale
+        // offer that could be approved into a dead stream URL.
+        member.offer = null;
         if (room.source?.ownerId === member.id) {
           // Do not advertise an unreachable Android/Fire movie source.
           room.source = null;
@@ -423,9 +528,11 @@ export function createApp({
             m.ready = m.role === "controller";
             m.media = null;
             m.playback = null;
+            m.bufferAheadMs = null;
+            m.streaming = false;
           }
           pause(room, "Shared movie source disconnected; choose another source");
-        } else pause(room, "A screen disconnected");
+        } else pause(room, `${member.name} disconnected`);
         broadcast(room);
       }
     });
