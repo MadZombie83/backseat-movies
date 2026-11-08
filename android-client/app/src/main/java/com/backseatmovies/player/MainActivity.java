@@ -32,8 +32,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
@@ -50,6 +48,7 @@ import java.net.URI;
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
     private static final int CAMERA_PERMISSION_REQUEST = 203;
+    private static final int SCAN_REQUEST = 404;
     private static final long SCANNER_PERMISSION_SETTLE_MS = 500;
     private static final int SHARE_MOVIE_REQUEST = 303;
     private static final String PREFS = "backseat-native";
@@ -317,19 +316,12 @@ public final class MainActivity extends Activity {
 
     private void launchScanner() {
         try {
-            new IntentIntegrator(this)
-                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                    .setPrompt("Scan the room QR on the parent screen")
-                    .setBeepEnabled(false)
-                    .setOrientationLocked(false)
-                    .initiateScan();
+            startActivityForResult(new Intent(this, ScanActivity.class), SCAN_REQUEST);
         } catch (ActivityNotFoundException error) {
             status.setText("QR scanner is unavailable on this build. Enter the companion address manually.");
             setSetupExpanded(true);
         } catch (RuntimeException error) {
-            // Some Android builds reject the camera activity while permission or
-            // camera ownership is changing. Keep the app usable and offer the
-            // manual address path instead of taking the whole player down.
+            // Keep the player usable if the scanner activity cannot be created.
             status.setText("Could not open the QR scanner (" + error.getClass().getSimpleName()
                     + "). Enter the companion address manually or try again.");
             setSetupExpanded(true);
@@ -553,18 +545,22 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        IntentResult scanned = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
-        if (scanned != null) {
-            if (scanned.getContents() != null) {
-                String invite = scanned.getContents();
-                String qrOrigin = InvitePolicy.originOf(invite);
-                if (InvitePolicy.isRoomInvite(invite)) {
-                    address.setText(qrOrigin);
-                    connectToServer(invite);
-                } else {
-                    status.setText("Scan a local Backseat Movies room invitation.");
-                    setSetupExpanded(true);
+        if (requestCode == SCAN_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                String invite = data.getStringExtra(ScanActivity.EXTRA_RESULT);
+                if (invite != null) {
+                    String qrOrigin = InvitePolicy.originOf(invite);
+                    if (InvitePolicy.isRoomInvite(invite)) {
+                        address.setText(qrOrigin);
+                        connectToServer(invite);
+                    } else {
+                        status.setText("Scan a local Backseat Movies room invitation.");
+                        setSetupExpanded(true);
+                    }
                 }
+            } else if (data != null && data.hasExtra(ScanActivity.EXTRA_ERROR)) {
+                status.setText(data.getStringExtra(ScanActivity.EXTRA_ERROR));
+                setSetupExpanded(true);
             }
             return;
         }

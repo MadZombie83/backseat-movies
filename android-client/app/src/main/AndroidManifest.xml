@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- Local-only hotspot on API 26-32 and future P2P discovery. -->
@@ -29,12 +29,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Keep the scanner usable in both orientations. The library's default
-             sensorLandscape lock is ignored/reworked by newer Android releases. -->
         <activity
-            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:name=".ScanActivity"
             android:exported="false"
-            android:screenOrientation="fullSensor"
-            tools:replace="android:screenOrientation" />
+            android:theme="@style/Theme.BackseatMovies" />
     </application>
 </manifest>

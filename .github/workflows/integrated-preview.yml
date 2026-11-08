@@ -31,7 +31,7 @@ jobs:
           git restore --source=FETCH_HEAD -- android-client
           # Preserve the mobile SAF picker and range-server code in this PR.
           git restore --source=HEAD -- android-client/app/build.gradle android-client/app/src/main/AndroidManifest.xml
-          git restore --source=HEAD -- android-client/app/src/main/java/com/backseatmovies/player/MainActivity.java android-client/app/src/main/java/com/backseatmovies/player/MobileMovieServer.java android-client/app/src/main/java/com/backseatmovies/player/OfflineConnections.java android-client/app/src/main/java/com/backseatmovies/player/InvitePolicy.java
+          git restore --source=HEAD -- android-client/app/src/main/java/com/backseatmovies/player/MainActivity.java android-client/app/src/main/java/com/backseatmovies/player/ScanActivity.java android-client/app/src/main/java/com/backseatmovies/player/MobileMovieServer.java android-client/app/src/main/java/com/backseatmovies/player/OfflineConnections.java android-client/app/src/main/java/com/backseatmovies/player/InvitePolicy.java
           git restore --source=HEAD -- android-client/app/src/test
           test -f android-client/app/build.gradle
       - uses: actions/setup-java@v6
