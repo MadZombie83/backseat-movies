@@ -9,6 +9,8 @@ import android.content.res.ColorStateList;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -48,6 +50,7 @@ import java.net.URI;
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
     private static final int CAMERA_PERMISSION_REQUEST = 203;
+    private static final long SCANNER_PERMISSION_SETTLE_MS = 500;
     private static final int SHARE_MOVIE_REQUEST = 303;
     private static final String PREFS = "backseat-native";
     private static final String URL_KEY = "server-url";
@@ -72,6 +75,8 @@ public final class MainActivity extends Activity {
     private boolean roomConnected;
     private boolean connectionFailed;
     private boolean scannerPermissionPending;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable scannerLaunch = this::launchScannerAfterPermission;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -287,6 +292,27 @@ public final class MainActivity extends Activity {
         status.setText("Allow camera access to scan the room QR.");
         setSetupExpanded(true);
         requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+    }
+
+    private void scheduleScannerLaunch() {
+        // Opening a camera Activity in the permission callback can race the
+        // camera service on some devices: the dialog is gone, but the grant is
+        // not fully settled yet. Give the system a moment, then launch from the
+        // main looper so the scanner starts against the resumed Activity.
+        mainHandler.removeCallbacks(scannerLaunch);
+        status.setText("Camera access granted. Opening scanner…");
+        setSetupExpanded(true);
+        mainHandler.postDelayed(scannerLaunch, SCANNER_PERMISSION_SETTLE_MS);
+    }
+
+    private void launchScannerAfterPermission() {
+        if (isFinishing() || isDestroyed()) return;
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            status.setText("Camera access is not available. Enter the companion address manually, or allow Camera in Android settings and try again.");
+            setSetupExpanded(true);
+            return;
+        }
+        launchScanner();
     }
 
     private void launchScanner() {
@@ -556,7 +582,7 @@ public final class MainActivity extends Activity {
         if (requestCode == CAMERA_PERMISSION_REQUEST && scannerPermissionPending) {
             scannerPermissionPending = false;
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                launchScanner();
+                scheduleScannerLaunch();
             } else {
                 status.setText("Camera access was denied. Enter the companion address manually, or allow Camera in Android settings and try again.");
                 setSetupExpanded(true);
@@ -568,6 +594,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mainHandler.removeCallbacks(scannerLaunch);
         if (offlineConnections != null) offlineConnections.stopHotspot();
         if (mobileMovieServer != null) mobileMovieServer.close();
         if (pendingFiles != null) {
