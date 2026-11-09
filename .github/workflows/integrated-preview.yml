@@ -62,13 +62,15 @@ jobs:
           files=(*.apk)
           (( ${#files[@]} > 0 )) || exit 1
           sha256sum "${files[@]}" > SHA256SUMS.txt
+      # Keep only a day of APKs: every PR push uploads a new one, so a long
+      # retention quietly consumes the 500 MB Actions storage allowance.
       - uses: actions/upload-artifact@v7
         with:
           name: Backseat-Movies-Integrated-Android-draft
           path: |
             android-client/app/build/outputs/apk/debug/*.apk
             android-client/app/build/outputs/apk/debug/SHA256SUMS.txt
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error
 
   linux-preview:
@@ -107,11 +109,15 @@ jobs:
           files=(*.AppImage)
           (( ${#files[@]} > 0 )) || exit 1
           sha256sum "${files[@]}" > SHA256SUMS.txt
+      # The AppImage is ~120 MB, so one day of PR pushes can fill the storage
+      # quota by itself. PR runs still build and verify it, but only manual
+      # runs keep the downloadable archive.
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: Backseat-Movies-Integrated-Linux-draft
           path: |
             desktop/dist/*.AppImage
             desktop/dist/SHA256SUMS.txt
-          retention-days: 7
+          retention-days: 1
           if-no-files-found: error
