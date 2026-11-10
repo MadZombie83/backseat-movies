@@ -64,7 +64,10 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS.txt
       # Keep only a day of APKs: every PR push uploads a new one, so a long
       # retention quietly consumes the 500 MB Actions storage allowance.
+      # Upload is best-effort: GitHub can reject it while its storage
+      # accounting catches up, and the APK was already verified above.
       - uses: actions/upload-artifact@v7
+        continue-on-error: true
         with:
           name: Backseat-Movies-Integrated-Android-draft
           path: |
