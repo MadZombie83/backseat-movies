@@ -4,6 +4,7 @@ import {
   createWakeManager,
   formatMovieTime,
   fallbackWakeRequest,
+  seekTargetSeconds,
 } from "../public/display.mjs";
 class Sentinel extends EventTarget {
   released = false;
@@ -78,6 +79,14 @@ test("denial and system revocation are reported without a request loop", async (
   await sentinel.release();
   assert.equal(messages.at(-1), "released");
   assert.equal(attempts, 2);
+});
+
+test("player seek controls clamp rewinds and forwards to the movie", () => {
+  assert.equal(seekTargetSeconds(30, 10, 120), 40);
+  assert.equal(seekTargetSeconds(5, -10, 120), 0);
+  assert.equal(seekTargetSeconds(118, 10, 120), 120);
+  assert.equal(seekTargetSeconds(20, 10, NaN), 30);
+  assert.equal(seekTargetSeconds(NaN, 10, 120), 0);
 });
 
 test("movie clock formats seek positions, hours and unknown duration", () => {

@@ -788,3 +788,113 @@ body.controllerMode #media { border-left-color: var(--lime); }
   .deviceCard::after { font-size: 9px; padding: 3px 6px; }
   .playbackActions { grid-template-columns: 1fr; }
 }
+
+/* Existing installed branding. */
+.brandLogo { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+
+/* Player controls live inside the video surface and fade out while playing. */
+.playerOverlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 30px 12px 12px;
+  background: linear-gradient(transparent, rgba(0, 7, 14, .82));
+  opacity: 1;
+  transition: opacity .22s ease, visibility .22s ease;
+}
+.playerControl {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #4d8099;
+  border-radius: 50%;
+  color: #eef9ff;
+  background: rgba(7, 30, 48, .9);
+  cursor: pointer;
+}
+.playerControl .icon { width: 20px; height: 20px; }
+.playerControl:hover { border-color: var(--cyan); background: #0d3853; }
+.playerControl:disabled { opacity: .34; cursor: not-allowed; }
+.playControl {
+  width: 54px;
+  height: 54px;
+  border-color: transparent;
+  color: #062034;
+  background: linear-gradient(135deg, #d1ff79, #a9f72d);
+  box-shadow: 0 5px 20px rgba(165, 244, 56, .24);
+}
+.playControl .icon { width: 24px; height: 24px; }
+.playControl:hover { background: #c8ff70; }
+.screen.controls-hidden { cursor: none; }
+.screen.controls-hidden .playerOverlay,
+.screen.controls-hidden .movieclock,
+.screen.controls-hidden .fullscreenbar,
+.screen.controls-hidden .syncFloat {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.movieclock { bottom: 78px; z-index: 3; }
+.screen.is-fullscreen .playerOverlay { padding-bottom: 16px; }
+.screen.is-fullscreen .movieclock { top: auto; bottom: 88px; }
+.screen.is-fullscreen .syncFloat { bottom: 82px; }
+
+/* Plex source picker. The Plex token never appears in this page. */
+.plexPanel {
+  margin: 15px 0 0;
+  padding: 13px 15px;
+  border: 1px solid #24536d;
+  border-radius: 12px;
+  background: rgba(5, 28, 46, .66);
+}
+.plexPanel summary { cursor: pointer; color: var(--cyan-soft); font-weight: 750; }
+.plexPanel[open] summary { margin-bottom: 8px; }
+.plexPanel .field { margin: 9px 0 0; }
+.plexPanel select {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid #31627d;
+  border-radius: 7px;
+  color: var(--text);
+  background: #061b2e;
+}
+.plexControls { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.plexControls .field { flex: 1 1 220px; }
+.plexPanel .secondaryButton { margin-top: 10px; }
+.plexAuth { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.plexAuth[hidden] { display: none; }
+.plexAuth .secondaryButton { margin-top: 0; }
+.plexAuth .smallnote { flex-basis: 100%; margin: 0; }
+#plexStatus { min-height: 1.5em; margin: 8px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+
+@media (orientation: landscape) and (max-height: 580px) {
+  .appShell { width: min(100% - 24px, 1120px); padding-top: 12px; }
+  .appHeader { gap: 12px; }
+  .brandMark { width: 52px; height: 52px; border-radius: 13px; }
+  .brandCopy h1 { font-size: 28px; }
+  .brandCopy p { font-size: 13px; }
+  .quickActions { gap: 10px; margin: 12px 0; }
+  .actionCard { min-height: 78px; padding: 11px 13px; }
+  .actionIcon { width: 46px; height: 46px; flex-basis: 46px; }
+  .actionIcon .icon { width: 25px; height: 25px; }
+  .actionCopy strong { font-size: 19px; }
+  .actionCopy > span { font-size: 11px; }
+  .panel { padding: 14px; margin: 10px 0; border-radius: 15px; }
+  .roomGrid { grid-template-columns: minmax(215px, 270px) minmax(0, 1fr); gap: 12px; }
+  .movieActions { margin: 10px 0; }
+  .playbackActions { margin-top: 8px; }
+  .transport { gap: 6px; }
+  .screen.is-fullscreen .syncFloat { width: min(300px, 40vw); }
+  .screen.is-fullscreen .playerOverlay { gap: 8px; padding-bottom: 8px; }
+  .screen.is-fullscreen .movieclock { bottom: 74px; }
+  .screen.is-fullscreen .syncFloat { bottom: 72px; }
+}

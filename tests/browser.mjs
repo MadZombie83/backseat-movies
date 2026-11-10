@@ -135,7 +135,7 @@ try {
   assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);
   await b.locator("#fullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement?.id === "screen");
-  assert.equal(await b.locator("#fsPlay").isVisible(), false);
+  assert.equal(await b.locator("#playerToggle").isDisabled(), true);
   await b.locator("#exitFullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement === null);
   await b.locator("#keepAwake").uncheck();
@@ -192,10 +192,10 @@ try {
   console.log("Two-browser local playback passed:", times);
   await a.locator("#fullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement?.id === "screen");
-  await a.locator("#fsPause").click();
+  await a.locator("#playerToggle").click();
   for (const page of pages)
     await page.waitForFunction(() => document.querySelector("video").paused);
-  await a.locator("#fsPlay").click();
+  await a.locator("#playerToggle").click();
   for (const page of pages)
     await page.waitForFunction(() => !document.querySelector("video").paused);
   await a.locator("#exitFullscreen").click();

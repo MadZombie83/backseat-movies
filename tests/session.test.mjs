@@ -91,6 +91,47 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
 });
 
 
+test("a brief playback-screen disconnect keeps the room playing", async (t) => {
+  const app = createApp();
+  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${app.server.address().port}`;
+  const clients = [];
+  t.after(() => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    app.server.close();
+  });
+  const add = async (hello) => {
+    const c = await client(url, hello);
+    clients.push(c);
+    return c;
+  };
+  const parent = await add({ create: true, name: "Parent" });
+  const welcome = await parent.wait((m) => m.type === "welcome");
+  const child = await add({ code: welcome.code, name: "Fire" });
+  const childWelcome = await child.wait((m) => m.type === "welcome");
+  for (const c of [parent, child])
+    c.send({ type: "ready", ready: true, media: { size: 123, duration: 100 } });
+  await parent.wait((m) => m.type === "state" &&
+    m.players.length === 2 && m.players.every((p) => p.ready));
+  parent.send({ type: "command", action: "play", position: 20 });
+  const playing = await child.wait((m) => m.type === "state" && m.state.playing);
+  assert.equal(playing.state.position, 20);
+
+  child.ws.close();
+  const disconnected = await parent.wait((m) =>
+    m.type === "state" && m.players.some((p) => p.id === childWelcome.id && !p.online));
+  assert.equal(disconnected.state.playing, true);
+
+  const rejoin = await add({
+    code: welcome.code, token: childWelcome.token, name: "Fire",
+  });
+  await rejoin.wait((m) => m.type === "welcome");
+  const rejoined = await rejoin.wait((m) => m.type === "state");
+  assert.equal(rejoined.state.playing, true);
+  assert.equal(rejoined.players.some((p) => p.id === childWelcome.id && p.online), true);
+});
+
 test("room broadcasts each device's millisecond playback with server timestamps", async (t) => {
   const app = createApp();
   await new Promise((resolve) => app.server.listen(0, "127.0.0.1", resolve));

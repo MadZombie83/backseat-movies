@@ -1,5 +1,5 @@
 import { join as joinPath } from "node:path";
-import { app, BrowserWindow, clipboard, dialog, Menu, ipcMain } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, ipcMain, shell } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
 
@@ -79,7 +79,9 @@ async function openApp() {
       sandbox: true,
       preload: joinPath(app.getAppPath(), "preload.cjs"),
       webSecurity: true,
-      webviewTag: false
+      webviewTag: false,
+      // A minimized window must keep decoding and syncing like a visible one.
+      backgroundThrottling: false
     }
   });
   // Renderer has no Node access. The only privileged API is a user-triggered
@@ -90,6 +92,17 @@ async function openApp() {
     if (event.sender !== window.webContents || origin !== LOOPBACK)
       throw new Error("Untrusted movie sharing request");
     return shareMovieWithPicker();
+  });
+  ipcMain.handle("backseat:open-external", async (event, rawUrl) => {
+    const origin = (() => { try { return new URL(event.senderFrame.url).origin; }
+      catch { return null; } })();
+    if (event.sender !== window.webContents || origin !== LOOPBACK)
+      throw new Error("Untrusted external link request");
+    const url = new URL(String(rawUrl));
+    if (url.protocol !== "https:" ||
+        !["plex.tv", "app.plex.tv", "www.plex.tv"].includes(url.hostname))
+      throw new Error("External link is not a Plex sign-in URL");
+    await shell.openExternal(url.href);
   });
   // The renderer always loads the packaged local player; do not expose Node.
   // This is not a general-purpose browser and cannot navigate to websites.
