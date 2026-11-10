@@ -130,6 +130,9 @@ try {
   } finally {
     await fallbackContext.close();
   }
+  // New diagnostics must never block video playback on either browser.
+  for (const page of pages)
+    assert.match(await page.locator("#frameDiagnostics").textContent(), /Frame presentation:/);
   console.log("Files loaded");
   const [a, b] = pages;
   assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);

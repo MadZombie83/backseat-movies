@@ -1,4 +1,5 @@
 import { setupDisplayControls } from "./display.mjs";
+import { framePresentationOffsetMs, medianFrameOffset, describeFrameOffset } from "./frame-diagnostics.mjs";
 import {
   VERSION,
   clockSample,
@@ -463,6 +464,46 @@ async function receiveSignal(m) {
     send({ type: "signal", to: m.from, data: await description() });
   } else if (m.data.type === "answer" && rtc)
     await rtc.setRemoteDescription(m.data);
+}
+// Passive diagnostic only. Frame metadata describes a predicted video-frame
+// display time, not actual light emission or audio-speaker latency.
+// Never use it to change the existing playback correction policy.
+const frameStatus = $("frameDiagnostics");
+const frameSamples = [];
+let lastFrameAt = -Infinity;
+if (typeof v.requestVideoFrameCallback === "function") {
+  const onFrame = (callbackNow, metadata) => {
+    if (connected && state?.playing && !v.paused && prepared) {
+      const value = framePresentationOffsetMs({
+        state,
+        mediaTime: metadata.mediaTime,
+        expectedDisplayTime: metadata.expectedDisplayTime,
+        clockOffsetMs: offset,
+        delayMs: timingDelayMs,
+      });
+      if (value !== null) {
+        frameSamples.push(value);
+        if (frameSamples.length > 12) frameSamples.shift();
+        lastFrameAt = performance.now();
+      }
+    } else frameSamples.length = 0;
+    v.requestVideoFrameCallback(onFrame);
+  };
+  v.requestVideoFrameCallback(onFrame);
+  setInterval(() => {
+    if (performance.now() - lastFrameAt > 1500 || !state?.playing || v.paused) {
+      frameSamples.length = 0;
+      frameStatus.textContent = "Frame presentation: waiting for playing video";
+    } else {
+      frameStatus.textContent =
+        "Frame presentation: " +
+        describeFrameOffset(medianFrameOffset(frameSamples)) +
+        ". Predicted video-frame timing only; does not measure speaker audio or physical display latency.";
+    }
+  }, 500);
+} else {
+  frameStatus.textContent =
+    "Frame presentation: unavailable in this browser (manual 5 ms timing remains available).";
 }
 const capabilities = {
   secureContext: isSecureContext,
