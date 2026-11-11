@@ -1,0 +1,20 @@
+{
+  "name": "backseat-movies-desktop-build",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "stage": "node scripts/stage.mjs",
+    "start": "npm run stage && electron app",
+    "dist": "npm run stage && electron-builder --config electron-builder.yml",
+    "dist:linux": "npm run stage && electron-builder --linux AppImage --config electron-builder.yml",
+    "dist:windows": "npm run stage && electron-builder --win portable --config electron-builder.yml"
+  },
+  "dependencies": {
+    "ws": "8.22.1"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0"
+  }
+}

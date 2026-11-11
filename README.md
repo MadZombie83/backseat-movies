@@ -2,7 +2,7 @@
 
 **One Movie. Every Screen. Together.**
 
-Browser-first proof of concept for families watching their own video files on multiple screens. A computer runs the local companion. Each screen can select its own copy, or all screens can stream one file from the companion. Sessions run on a private local network without an account or internet connection. The coordinator caps sessions at four players including the parent. See the [standalone Android roadmap](docs/STANDALONE-ROADMAP.md).
+Browser-first proof of concept for families watching their own video files on multiple screens. A computer runs the local companion. Each screen can select its own copy, or all screens can stream one file from the companion. Sessions run on a private local network without an account or internet connection. The coordinator caps sessions at four players including the parent. See the [local installer build guide](docs/BUILD-INSTALLERS.md) and [standalone Android roadmap](docs/STANDALONE-ROADMAP.md).
 
 ## Run
 
