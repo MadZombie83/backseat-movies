@@ -1,18 +1,44 @@
-# Standalone Android roadmap
+# Backseat Movies product roadmap
 
-The first hardware target is one Backseat Movies APK on a Galaxy S26 and two 11th-generation Fire HD 10 tablets. The phone coordinates the room and serves a movie stored on the phone. The phone can control playback without decoding the movie. The laptop can be powered off, mobile data can be disabled, and both tablets can join without copies of the file.
+**One Movie. Every Screen. Together.**
 
-| Stage | Work | Pass condition |
-| --- | --- | --- |
-| Desktop reference | Separate message validation and room state from WebSocket delivery. Stream an explicitly selected file over HTTP byte ranges. | Local-file and streamed playback pass in separate Chrome contexts. Pairing, pause, seek, calibration, range requests, disconnect and rejoin pass. |
-| Native network and playback | Use Android's system document picker, a local HTTP server for range requests and a WebSocket adapter for the room protocol. Use Media3 for decoding and a screen-on flag while the player is visible. Build one debug APK locally from one source revision. | Install on the Galaxy and both Fires. Phone hosts the room and movie. Both tablets join by local address and code over ordinary Wi-Fi with internet access disabled. |
-| Offline hotspot and recovery | Test a phone hotspot with mobile data off. Add a local-only hotspot option where supported. Keep one authoritative timeline and a media revision so old readiness or player callbacks cannot affect the new movie. Support removing a disconnected screen. | Both tablets stream for 20 minutes without sleeping. Verify pause/resume, forward/backward seek, movie switch, buffer pause, connection loss and rejoin. Check that calibrations survive the transitions. |
-| Convenience and coverage | Add QR and discovery with address/code fallback. Explore Wi-Fi Direct as a separate connection option. Validate four screens and mixed desktop/mobile clients. | Verify actual Wi-Fi Direct group creation and a working room on supported devices. Repeat sync tests for each supported host/player combination. |
+The product shares one movie from a room host to multiple synchronized screens on a local network. Each supported Android, Fire OS, Windows, and Linux installation should be able to host, join, play, and control a room. The first phone and tablet targets are the Galaxy S26 Plus and two 11th-generation Fire HD 10 tablets. Keep the protocol portable for future platforms.
 
-The desktop reference preserves the existing v1 JSON messages, timing math and per-screen calibration. The Android coordinator should use the same wire contract and pass the same behavioral scenarios. A real playback disconnect or buffer pauses the room. Rejoining follows the authoritative position and never resets it. A parent explicitly resumes after affected screens are ready or removed.
+The room host and the device providing Wi-Fi are independent. A phone can provide a hotspot while a tablet hosts and serves the movie. Hosting, discovery, joining, local streaming, and synchronization must work without an internet connection, an account, or a separate app or server. Internet access is optional for remote media. Losing it must leave the local room and playable local media available as long as the local network still connects the participants.
 
-Start the native playback test with H.264/AAC MP4 and an offline synthetic timecode clip. Measure visual skew and audible echo on the hardware. Record app build, device OS, network mode and calibration for each screen. Timing reported by players measures playhead position. For audio and display output, use a recording of both screens and speakers. The user's prior 185–190 ms laptop adjustment was specific to that setup.
+## Current baseline
 
-For initial development use a visible host screen. Test and document Android foreground service and permission requirements before supporting hosting with the phone locked. Test Wi-Fi and hotspot reachability separately, including hotspot client isolation. Wi-Fi Direct and USB networking remain separate experiments. Keep Plex, transcoding and peer-assisted caching outside the initial hardware gate.
+The desktop preview runs a coordinator in the installed app. The source can stream an explicitly configured local file over authenticated byte ranges, with separate stream access for each connected player. Pairing, play/pause/seek, clock estimation, drift correction, calibration, and recovery have automated coverage. The earlier browser prototype was exercised on the Fire tablets. The current installer preview requires separate hardware validation.
 
-References: [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer), [Android background playback](https://developer.android.com/media/media3/session/background-playback), and [Android local-only hotspot](https://developer.android.com/develop/connectivity/wifi/localonlyhotspot). Syncplay and Synkplay are design references for room state and recovery. Check license and attribution requirements before adopting code or dependencies.
+The Fire APK connects to a desktop host and renders the player in WebView. It cannot create and serve a room itself. The desktop preview selects its shared source at startup through configuration. In-app source selection, Android hosting, automatic discovery, SMB browsing, and authorized Plex downloads remain open.
+
+## Implementation order
+
+1. **Standalone local hosting and recovery.** Add in-app room creation and local-file selection to the installed apps. Start with Android hosting in the same APK that joins and plays, then validate phone and Fire hosting independently. Reuse the existing wire protocol, timing math, and calibration behavior. Keep the coordinator, media server, and player separate internally. Start with visible app operation and validate permissions, screen sleep, backgrounding, and service lifetime on each device.
+2. **Offline room discovery and joining.** Evaluate mDNS/DNS-SD and Android NSD for friendly room names and tap-to-join. Keep QR and manual address/code as fallbacks. Discovery announces availability. The host controls access. Test multicast and ordinary device-to-device reachability separately on routers and hotspots. A QR code can address a discovery failure when the host remains reachable. Client isolation that blocks the underlying connection requires a different network arrangement.
+3. **Common media delivery.** Give each room its own selected source and media revision. Switching movies preserves room membership and roles, invalidates old readiness, and ignores stale player callbacks. Route local files, SMB files, and Plex downloads through the same room-authorized media interface. The host alone handles source credentials. Preserve original bytes where players can decode them. Report unsupported formats clearly and evaluate compatible versions where practical.
+4. **SMB sources.** Browse and select from reachable SMB2/SMB3 shares. Only the host opens the share. Participants use the same room media endpoint as they do for local files.
+5. **Authorized Plex downloads and offline storage.** Verify authorized library browsing and retrieval against the documented server API and a test server. Show progress and storage needs, verify completed files, and let users remove downloads. A completed download must work through the local-file pipeline with internet disabled. Plex remains optional.
+6. **Plex downloads during travel.** With an authorized reachable Plex server, let one host download a movie and supply the room. Keep download state independent of room state. Allow synchronized playback while downloading when compatible media and playable bytes are available. Track available ranges, constrain seeks to retrievable data, resume interrupted transfers when supported, and retain completed and usable partial data. Validate source identity before resuming. If the file requires metadata or bytes that have not arrived, show the wait and hold playback at a safe position.
+7. **Wider compatibility and efficiency.** Validate four screens and mixed platforms. Evaluate Wi-Fi Direct and USB networking separately. Add peer caching only after the single-host path is dependable.
+
+Use one authoritative timeline for play, pause, resume, stop, and seek. Preserve per-screen timing, subtitle, and volume preferences. A real buffer or playback disconnect can pause the group without destroying the room. Rejoining follows the current timeline. The parent can remove an unresponsive screen or control playback without playing the movie. Measure real audio and video output on hardware. A 5 ms calibration step and a 5 ms synchronization target are distinct from measured alignment.
+
+## Hardware acceptance
+
+| Scenario | Evidence required |
+| --- | --- |
+| Galaxy hosts offline | Laptop off and cellular data disabled. Two Fires discover, join, and stream one local file from the phone. |
+| Fire hosts | Galaxy supplies the hotspot. The other Fire and Galaxy join a room hosted by the first tablet. Record any hotspot isolation limits. |
+| Desktop hosts | Windows and Linux hosts share media with Android and Fire participants and respond to authorized controls. |
+| Router without internet | Discovery and streaming work on ordinary Wi-Fi with internet unavailable. |
+| Discovery fallback | With multicast unavailable and unicast reachable, joining succeeds through a fallback. |
+| SMB | The host opens a share and participants play without mounting it or receiving its credentials. |
+| Plex before travel | A completed authorized download plays and shares with internet disabled. |
+| Plex during travel | One remote transfer supplies the room. Playback starts during download for a verified compatible source. |
+| Internet interruption | The room survives. Playable data remains usable and a supported transfer continues when connectivity returns. |
+| Recovery | Run at least 20 minutes, then test pause, seek, movie switch, buffering, backgrounding, disconnect, removal, and rejoin. Check calibration and record measured skew. |
+
+Record the build, device OS, network mode, source format, calibration, measured output alignment, and any limitations. Automated checks support these tests. Device results determine whether a scenario passes.
+
+[Plex's server API](https://developer.plex.tv/pms/) documents authenticated media retrieval and server refusal of downloads. Third-party access, compatible versions, and resumable or partial playback still need verification for the actual server and account. [Android network service discovery](https://developer.android.com/develop/connectivity/wifi/use-nsd) and [Media3](https://developer.android.com/media/media3/exoplayer) are starting points for discovery and native playback.
