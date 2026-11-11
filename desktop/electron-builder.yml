@@ -9,8 +9,8 @@ files:
   - "!**/*.map"
 win:
   icon: assets/icon.ico
-  target: portable
-  artifactName: "Backseat-Movies-${version}-Windows-${arch}.${ext}"
+  target: nsis
+  artifactName: "Backseat-Movies-${version}-Windows-${arch}-Setup.${ext}"
 linux:
   syncDesktopName: true
   icon: assets/icon.png

@@ -3,6 +3,7 @@ node_modules/
 *.mp4
 *.webm
 .env
+/releases/
 /desktop/app/
 /desktop/dist/
 /android-client/.gradle/

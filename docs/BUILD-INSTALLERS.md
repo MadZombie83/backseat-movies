@@ -1,5 +1,7 @@
 # Build Backseat Movies preview on Kubuntu
 
+Use [BUILD-COMMANDS.txt](BUILD-COMMANDS.txt) for the current versioned Windows, Linux and Android builds. The menu also has an All option.
+
 Open a terminal in the `backseat-movies-dev` checkout. Both builds run locally and download their tools and dependencies on the first run. They produce a Linux x86-64 AppImage and an Android debug APK. The AppImage hosts the room and movie. The APK displays the player in Android WebView and requires that host. The preview APK can install alongside the earlier Backseat Movies app.
 
 ## Linux AppImage
@@ -12,7 +14,7 @@ CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run dist:linux -- --x64 -
 BACKSEAT_SOURCE_COMMIT="$(git rev-parse HEAD)" node desktop/scripts/verify-artifacts.mjs Linux desktop/dist
 ```
 
-Send `desktop/dist/Backseat-Movies-0.1.1-Linux-x86_64.AppImage`, `desktop/dist/SHA256SUMS.txt`, and `desktop/dist/build-manifest.json`.
+Send the versioned AppImage, `desktop/dist/SHA256SUMS.txt`, and `desktop/dist/build-manifest.json`.
 
 ## Android / Fire APK
 
@@ -46,9 +48,9 @@ Send these files from `android-client/app/build/outputs/apk/debug/`:
 Launch the AppImage with a movie stored on the laptop. Port 8788 avoids the original prototype's port 8787.
 
 ```bash
-chmod +x desktop/dist/Backseat-Movies-0.1.1-Linux-x86_64.AppImage
+chmod +x desktop/dist/Backseat-Movies-0.1.2-preview.1-Linux-x86_64.AppImage
 BACKSEAT_PORT=8788 BACKSEAT_SHARED_MOVIE="/absolute/path/to/movie.mp4" \
-  ./desktop/dist/Backseat-Movies-0.1.1-Linux-x86_64.AppImage
+  ./desktop/dist/Backseat-Movies-0.1.2-preview.1-Linux-x86_64.AppImage
 ```
 
 Open **Backseat Movies → Show tablet connection address** in the desktop app. On both Fire tablets, enter that private LAN address in Backseat Movies Preview. Start the room on one tablet, join from the other, then prepare both screens and press Play. Start with H.264/AAC MP4. If a build fails, share the last error lines with the name of the command that failed.

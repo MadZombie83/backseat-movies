@@ -1,0 +1,58 @@
+BACKSEAT MOVIES — LOCAL PREVIEW BUILDS
+Version 0.1.2-preview.1 | Git tag v0.1.2-preview.1
+
+Open a terminal on Kubuntu and go to the project:
+
+cd "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/outputs/backseat-movies-dev"
+
+ONE-TIME WINDOWS SETUP
+Wine is needed for the Windows Setup.exe, including when you choose All.
+Run these commands on Kubuntu and follow the prompts:
+
+sudo apt update
+sudo apt install wine
+wine --version
+
+JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0 are already in
+this workspace. The build script finds them automatically. The first
+build downloads Gradle, Electron, and packaging dependencies as needed.
+
+BUILD ALL THREE
+
+bash Build-Backseat-Movies.sh all
+
+Or open the menu and choose 4:
+
+bash Build-Backseat-Movies.sh
+
+BUILD ONE INSTALLER
+
+bash Build-Backseat-Movies.sh windows
+bash Build-Backseat-Movies.sh linux
+bash Build-Backseat-Movies.sh android
+
+FIND AND VERIFY THE FILES
+The builder prints the full output path after completion. Each run gets
+its own folder under releases/v0.1.2-preview.1/ so earlier builds remain
+available. To list these folders and their files:
+
+ls -lt releases/v0.1.2-preview.1/
+find releases/v0.1.2-preview.1 -maxdepth 2 -type f -print
+
+Send the following files from the completed build folder:
+
+  Backseat-Movies-0.1.2-preview.1-Windows-x64-Setup.exe
+  Backseat-Movies-0.1.2-preview.1-Linux-x86_64.AppImage
+  Backseat-Movies-0.1.2-preview.1-Android.apk
+  SHA256SUMS.txt
+  SOURCE-COMMIT.txt
+
+From inside that build folder you can verify the files again:
+
+sha256sum -c SHA256SUMS.txt
+
+The Windows x64 installer and Linux AppImage provide the desktop host.
+The Fire APK is a debug preview player and connects to that host.
+The version and local tag are ready for a future GitHub prerelease.
+These commands build locally and keep publication a separate step.
+If a build fails, send the failing target and its last error lines.
