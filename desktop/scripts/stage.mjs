@@ -25,6 +25,8 @@ writeFileSync(
   JSON.stringify({
     name: "backseat-movies",
     version: meta.version,
+    author: "Backseat Movies contributors",
+    desktopName: "org.backseatmovies.desktop",
     description: "Offline-first synchronized family movie player",
     type: "module",
     main: "main.mjs",

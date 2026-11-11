@@ -12,6 +12,7 @@ win:
   target: portable
   artifactName: "Backseat-Movies-${version}-Windows-${arch}.${ext}"
 linux:
+  syncDesktopName: true
   icon: assets/icon.png
   target: AppImage
   category: AudioVideo
