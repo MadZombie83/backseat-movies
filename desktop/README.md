@@ -18,11 +18,11 @@ npm start
 
 The staging script copies `../src`, `../public` and the installed `ws` module into `desktop/app/` (gitignored). Electron launches that copy, so edits to the original source require restarting `npm start`.
 
-## Generate portable app
+## Build desktop packages
 
 From `desktop/`:
 
-- Windows: `npm run dist:windows` on Windows. Look for a portable `.exe` in `desktop/dist/`.
+- Windows: `npm run dist:windows` on Kubuntu. Electron Builder stages the Windows app and Linux `makensis` compiles the Setup `.exe` in `desktop/dist/`.
 - Linux: `npm run dist:linux` on Linux. Look for an AppImage in `desktop/dist/`. Some Linux systems need AppImage/FUSE support.
 - macOS: `npm run dist` on a Mac for an unsigned DMG (unverified).
 

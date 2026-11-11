@@ -2,10 +2,18 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
+check=false
+if [[ "${!#}" == --check && $# -gt 0 ]]; then
+  check=true
+  set -- "${@:1:$#-1}"
+fi
 choice=${1:-}
 if [[ $# -gt 1 ]]; then
-  echo "Usage: bash Build-Backseat-Movies.sh [windows|linux|android|all]" >&2
+  echo "Usage: bash Build-Backseat-Movies.sh [windows|linux|android|all] [--check]" >&2
   exit 2
+fi
+if $check && [[ -z "$choice" ]]; then
+  choice=all
 fi
 if [[ -z "$choice" ]]; then
   printf '%s\n' 'Backseat Movies local builder' '1. Windows Setup (.exe)' \
@@ -21,6 +29,14 @@ case "$choice" in
   *) echo "Choose windows, linux, android, or all." >&2; exit 2 ;;
 esac
 
+if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
+  echo "Node.js 22 or newer is required." >&2
+  exit 1
+fi
+if [[ "$choice" != android && "$choice" != 3 ]] && ! command -v npm >/dev/null; then
+  echo "npm is required for desktop builds." >&2
+  exit 1
+fi
 version="$(node -p 'require("./desktop/package.json").version')"
 android_version="$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" android-client/app/build.gradle)"
 if [[ "$version" != "$android_version" || "$version" != "$(node -p 'require("./package.json").version')" ]]; then
@@ -34,18 +50,22 @@ export ANDROID_HOME="${ANDROID_HOME:-$toolchain/sdk}"
 for target in "${targets[@]}"; do
   case "$target" in
     windows)
-      if ! command -v wine >/dev/null; then
-        echo "Install Wine on Kubuntu before building Windows: sudo apt install wine" >&2
-        exit 1
-      fi ;;
+      bash desktop/scripts/build-windows.sh --check ;;
+    linux)
+      echo "Linux: OK (npm)" ;;
     android)
-      if [[ ! -x "$JAVA_HOME/bin/javac" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
+      if [[ ! -x "$JAVA_HOME/bin/javac" || "$("$JAVA_HOME/bin/javac" -version 2>&1)" != 'javac 17.'* ||
+            ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
             ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
         echo "JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0 are required." >&2
         exit 1
-      fi ;;
+      fi
+      echo "Android: OK (JDK and SDK files found)" ;;
   esac
 done
+if $check; then
+  exit 0
+fi
 
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Commit source changes first so the build can record the exact source revision." >&2
@@ -67,8 +87,7 @@ for target in "${targets[@]}"; do
   printf '\nBuilding %s for v%s\n' "$target" "$version"
   case "$target" in
     windows)
-      CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run dist:windows -- \
-        --x64 --publish never "-c.directories.output=$scratch/windows"
+      npm --prefix desktop run dist:windows -- "$scratch/windows"
       candidates=("$scratch"/windows/*-Setup.exe)
       name="Backseat-Movies-$version-Windows-x64-Setup.exe" ;;
     linux)

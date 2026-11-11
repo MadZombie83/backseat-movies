@@ -1,58 +1,77 @@
-BACKSEAT MOVIES — LOCAL PREVIEW BUILDS
-Version 0.1.2-preview.1 | Git tag v0.1.2-preview.1
+BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
+Kubuntu / Linux laptop | Windows, Linux, and Android
+Version 0.1.2-preview.2 | Git tag v0.1.2-preview.2
 
-Open a terminal on Kubuntu and go to the project:
+1. OPEN THE SOURCE FOLDER
 
-cd "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/outputs/backseat-movies-dev"
+Open a terminal and run:
 
-ONE-TIME WINDOWS SETUP
-Wine is needed for the Windows Setup.exe, including when you choose All.
-Run these commands on Kubuntu and follow the prompts:
+    cd "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/outputs/backseat-movies-dev"
 
-sudo apt update
-sudo apt install wine
-wine --version
+For a future version, open a terminal inside the folder containing
+Build-Backseat-Movies.sh. The builder reads the version from the source
+and names the packages for you.
 
-JDK 17, Android SDK Platform 35 and Build-Tools 35.0.0 are already in
-this workspace. The build script finds them automatically. The first
-build downloads Gradle, Electron, and packaging dependencies as needed.
+2. CHECK ALL THREE TARGETS
 
-BUILD ALL THREE
+    bash Build-Backseat-Movies.sh all --check
 
-bash Build-Backseat-Movies.sh all
+This checks prerequisites without building. The Windows target uses
+Linux makensis. On this laptop the builder can reuse the Carribrary
+copy. JDK 17 and the Android SDK are already set up for this checkout.
 
-Or open the menu and choose 4:
+3. BUILD THE PACKAGES
 
-bash Build-Backseat-Movies.sh
+    bash Build-Backseat-Movies.sh all
 
-BUILD ONE INSTALLER
+Or open the menu and choose 4 for All:
 
-bash Build-Backseat-Movies.sh windows
-bash Build-Backseat-Movies.sh linux
-bash Build-Backseat-Movies.sh android
+    bash Build-Backseat-Movies.sh
 
-FIND AND VERIFY THE FILES
-The builder prints the full output path after completion. Each run gets
-its own folder under releases/v0.1.2-preview.1/ so earlier builds remain
-available. To list these folders and their files:
+To build one target, replace all with windows, linux, or android:
 
-ls -lt releases/v0.1.2-preview.1/
-find releases/v0.1.2-preview.1 -maxdepth 2 -type f -print
+    bash Build-Backseat-Movies.sh windows
+    bash Build-Backseat-Movies.sh linux
+    bash Build-Backseat-Movies.sh android
 
-Send the following files from the completed build folder:
+The first build may need internet access to download dependencies.
+The build commands run locally. The Windows installer compiles using
+native Linux tools, with no Wine or GitHub sign-in required.
 
-  Backseat-Movies-0.1.2-preview.1-Windows-x64-Setup.exe
-  Backseat-Movies-0.1.2-preview.1-Linux-x86_64.AppImage
-  Backseat-Movies-0.1.2-preview.1-Android.apk
-  SHA256SUMS.txt
-  SOURCE-COMMIT.txt
+4. FIND AND VERIFY THE OUTPUT
 
-From inside that build folder you can verify the files again:
+After completion, the builder prints the full path under
+releases/v0.1.2-preview.2/. Each run gets its own build folder.
 
-sha256sum -c SHA256SUMS.txt
+    ls -lt releases/v0.1.2-preview.2/
+    find releases/v0.1.2-preview.2 -maxdepth 2 -type f -print
 
-The Windows x64 installer and Linux AppImage provide the desktop host.
-The Fire APK is a debug preview player and connects to that host.
-The version and local tag are ready for a future GitHub prerelease.
-These commands build locally and keep publication a separate step.
-If a build fails, send the failing target and its last error lines.
+Send these files from the completed build folder:
+
+    Backseat-Movies-0.1.2-preview.2-Windows-x64-Setup.exe
+    Backseat-Movies-0.1.2-preview.2-Linux-x86_64.AppImage
+    Backseat-Movies-0.1.2-preview.2-Android.apk
+    SHA256SUMS.txt
+    SOURCE-COMMIT.txt
+
+Open a terminal in that build folder to check the files again:
+
+    sha256sum -c SHA256SUMS.txt
+
+The desktop packages host a room. The debug APK is a Fire tablet player
+that connects to the desktop host. The local tag identifies the source
+for a future GitHub prerelease. Test the packages before distributing.
+
+5. IF A CHECK OR BUILD FAILS
+
+If the Windows check cannot find makensis on a different laptop, run:
+
+    sudo apt update
+    sudo apt install nsis
+    bash Build-Backseat-Movies.sh all --check
+
+If the Android check fails, this is the SDK setup command for this laptop:
+
+    bash "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/work/android-toolchain/setup-sdk.sh"
+
+For a build failure, share the failing target and the last error lines.
