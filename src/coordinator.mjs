@@ -1,0 +1,221 @@
+import { randomBytes, randomInt } from "node:crypto";
+import { VERSION, targetTime } from "../public/sync.mjs";
+import { MessageError, parseClientMessage } from "./protocol.mjs";
+
+// The transport owns framing and liveness. The coordinator owns session state.
+export function createCoordinator({
+  now = () => performance.now(),
+  sharedMovie = null,
+} = {}) {
+  const rooms = new Map();
+  const send = (peer, msg) => peer?.send({ v: VERSION, ...msg });
+  const snapshot = (r) => ({
+    type: "state",
+    state: r.state,
+    players: [...r.members.values()].map((m) => ({
+      id: m.id,
+      name: m.name,
+      online: !!m.peer,
+      ready: m.ready,
+      media: m.media,
+      drift: m.drift,
+    })),
+    host: r.host,
+    code: r.code,
+  });
+  const broadcast = (r) => {
+    for (const m of r.members.values()) send(m.peer, snapshot(r));
+  };
+  const pause = (r, reason) => {
+    r.state = {
+      seq: r.state.seq + 1,
+      position: targetTime(r.state, now()),
+      at: now(),
+      playing: false,
+      reason,
+    };
+  };
+  function connect(peer) {
+    let room,
+      member,
+      windowAt = now(),
+      count = 0;
+    const fail = (message) => send(peer, { type: "error", message });
+    function receive(raw) {
+      if (member && member.peer !== peer) return;
+      try {
+        if (now() - windowAt > 1000) {
+          count = 0;
+          windowAt = now();
+        }
+        if (++count > 30) return peer.close(1008, "Too many messages");
+        const m = parseClientMessage(raw);
+        if (m.type === "ping")
+          return send(peer, { type: "pong", t0: m.t0, server: now() });
+        if (!member) {
+          if (m.type !== "hello") return fail("Pair first");
+          if (m.create) {
+            if (rooms.size >= 100) return fail("Session limit reached");
+            let code;
+            do {
+              code = String(randomInt(100000, 1000000));
+            } while (rooms.has(code));
+            room = {
+              code,
+              movie: sharedMovie,
+              members: new Map(),
+              host: null,
+              state: {
+                seq: 0,
+                position: 0,
+                at: now(),
+                playing: false,
+                reason: "Choose a movie and prepare every screen",
+              },
+              touched: now(),
+            };
+            rooms.set(code, room);
+          } else room = rooms.get(m.code);
+          if (!room) return fail("Session not found. Check address and code.");
+          member = m.token
+            ? [...room.members.values()].find((p) => p.token === m.token)
+            : null;
+          if (!member) {
+            if (room.members.size >= 4)
+              return fail("This session already has four players");
+            member = {
+              id: randomBytes(8).toString("hex"),
+              token: randomBytes(24).toString("hex"),
+              name: (m.name || "Screen").slice(0, 30),
+              ready: false,
+              media: null,
+            };
+            room.members.set(member.id, member);
+            if (!room.host) room.host = member.id;
+          }
+          const previous = member.peer;
+          member.peer = peer;
+          previous?.close(1000, "Replaced by rejoin");
+          member.ready = false;
+          member.streamToken = room.movie
+            ? randomBytes(24).toString("hex")
+            : null;
+          room.touched = now();
+          pause(room, "A screen joined; prepare it, then parent presses Play");
+          send(peer, {
+            type: "welcome",
+            id: member.id,
+            token: member.token,
+            code: room.code,
+            ...(room.movie && {
+              sharedMovie: {
+                name: room.movie.name,
+                size: room.movie.size,
+                url: `/stream/${room.code}/${member.streamToken}`,
+              },
+            }),
+          });
+          broadcast(room);
+          return;
+        }
+        room.touched = now();
+        if (m.type === "ready") {
+          member.media = m.media;
+          member.ready =
+            m.ready &&
+            !!m.media &&
+            (!room.movie || m.media.size === room.movie.size);
+          if (!member.ready) pause(room, "A screen is not ready");
+          broadcast(room);
+        } else if (m.type === "buffer") {
+          member.ready = false;
+          pause(
+            room,
+            "A screen is buffering; wait until ready, then parent presses Play",
+          );
+          broadcast(room);
+        } else if (m.type === "telemetry") {
+          member.drift = Number.isFinite(m.drift)
+            ? Math.round(m.drift * 1000)
+            : null;
+        } else if (m.type === "signal") {
+          const recipient = room.members.get(m.to);
+          if (recipient)
+            send(recipient.peer, {
+              type: "signal",
+              from: member.id,
+              data: m.data,
+            });
+        } else if (m.type === "command") {
+          if (member.id !== room.host)
+            return fail("Only the parent screen controls playback");
+          const players = [...room.members.values()],
+            base = players[0].media;
+          if (
+            m.action === "play" &&
+            (!base ||
+              players.some(
+                (p) =>
+                  !p.peer ||
+                  !p.ready ||
+                  !p.media ||
+                  p.media.size !== base.size ||
+                  Math.abs(p.media.duration - base.duration) > 0.5,
+              ))
+          )
+            return fail(
+              "Every screen must be connected, prepared, and have matching movie size and duration",
+            );
+          room.state = {
+            seq: room.state.seq + 1,
+            position: m.position,
+            at: now() + (m.action === "play" ? 800 : 0),
+            playing:
+              m.action === "play" ||
+              (m.action === "seek" && room.state.playing),
+            reason: m.action,
+          };
+          broadcast(room);
+        }
+      } catch (error) {
+        if (error instanceof MessageError) fail(error.message);
+        else throw error;
+      }
+    }
+    function disconnect() {
+      if (member && member.peer === peer) {
+        member.peer = null;
+        member.ready = false;
+        member.left = now();
+        pause(room, "A screen disconnected");
+        broadcast(room);
+      }
+    }
+    return { receive, disconnect };
+  }
+
+  function sweep() {
+    for (const [code, r] of rooms) {
+      if (now() - r.touched > 7200000) {
+        for (const m of r.members.values()) m.peer?.close();
+        rooms.delete(code);
+        continue;
+      }
+      for (const [id, m] of r.members)
+        if (!m.peer && id !== r.host && now() - m.left > 60000)
+          r.members.delete(id);
+      broadcast(r);
+    }
+  }
+
+  function movieForStream(code, token) {
+    const room = rooms.get(code);
+    if (!room?.movie) return null;
+    for (const member of room.members.values()) {
+      if (member.peer && member.streamToken === token) return room.movie;
+    }
+    return null;
+  }
+
+  return { connect, sweep, rooms, movieForStream };
+}

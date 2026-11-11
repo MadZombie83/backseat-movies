@@ -1,0 +1,18 @@
+# Standalone Android roadmap
+
+The first hardware target is one Backseat Movies APK on a Galaxy S26 and two 11th-generation Fire HD 10 tablets. The phone coordinates the room and serves a movie stored on the phone. The phone can control playback without decoding the movie. The laptop can be powered off, mobile data can be disabled, and both tablets can join without copies of the file.
+
+| Stage | Work | Pass condition |
+| --- | --- | --- |
+| Desktop reference | Separate message validation and room state from WebSocket delivery. Stream an explicitly selected file over HTTP byte ranges. | Local-file and streamed playback pass in separate Chrome contexts. Pairing, pause, seek, calibration, range requests, disconnect and rejoin pass. |
+| Native network and playback | Use Android's system document picker, a local HTTP server for range requests and a WebSocket adapter for the room protocol. Use Media3 for decoding and a screen-on flag while the player is visible. Build one debug APK locally from one source revision. | Install on the Galaxy and both Fires. Phone hosts the room and movie. Both tablets join by local address and code over ordinary Wi-Fi with internet access disabled. |
+| Offline hotspot and recovery | Test a phone hotspot with mobile data off. Add a local-only hotspot option where supported. Keep one authoritative timeline and a media revision so old readiness or player callbacks cannot affect the new movie. Support removing a disconnected screen. | Both tablets stream for 20 minutes without sleeping. Verify pause/resume, forward/backward seek, movie switch, buffer pause, connection loss and rejoin. Check that calibrations survive the transitions. |
+| Convenience and coverage | Add QR and discovery with address/code fallback. Explore Wi-Fi Direct as a separate connection option. Validate four screens and mixed desktop/mobile clients. | Verify actual Wi-Fi Direct group creation and a working room on supported devices. Repeat sync tests for each supported host/player combination. |
+
+The desktop reference preserves the existing v1 JSON messages, timing math and per-screen calibration. The Android coordinator should use the same wire contract and pass the same behavioral scenarios. A real playback disconnect or buffer pauses the room. Rejoining follows the authoritative position and never resets it. A parent explicitly resumes after affected screens are ready or removed.
+
+Start the native playback test with H.264/AAC MP4 and an offline synthetic timecode clip. Measure visual skew and audible echo on the hardware. Record app build, device OS, network mode and calibration for each screen. Timing reported by players measures playhead position. For audio and display output, use a recording of both screens and speakers. The user's prior 185–190 ms laptop adjustment was specific to that setup.
+
+For initial development use a visible host screen. Test and document Android foreground service and permission requirements before supporting hosting with the phone locked. Test Wi-Fi and hotspot reachability separately, including hotspot client isolation. Wi-Fi Direct and USB networking remain separate experiments. Keep Plex, transcoding and peer-assisted caching outside the initial hardware gate.
+
+References: [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer), [Android background playback](https://developer.android.com/media/media3/session/background-playback), and [Android local-only hotspot](https://developer.android.com/develop/connectivity/wifi/localonlyhotspot). Syncplay and Synkplay are design references for room state and recovery. Check license and attribution requirements before adopting code or dependencies.

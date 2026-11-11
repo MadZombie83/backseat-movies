@@ -8,6 +8,8 @@ const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE || "playwright"
 );
 const dir = mkdtempSync(join(tmpdir(), "backseat-test-"));
+const movie = join(dir, "movie.mp4");
+const shared = process.argv.includes("--shared");
 execFileSync("ffmpeg", [
   "-loglevel",
   "error",
@@ -28,13 +30,13 @@ execFileSync("ffmpeg", [
   "yuv420p",
   "-c:a",
   "aac",
-  join(dir, "movie.mp4"),
+  movie,
 ]);
 writeFileSync(
   join(dir, "subtitles.vtt"),
   "WEBVTT\n\n00:00.000 --> 00:20.000\nTogether on every screen\n",
 );
-const app = createApp();
+const app = createApp({ sharedMoviePath: shared ? movie : undefined });
 await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || undefined,
@@ -60,16 +62,19 @@ try {
     page.setDefaultTimeout(12000);
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${app.server.address().port}`);
-    await page.locator("#file").setInputFiles(join(dir, "movie.mp4"));
-    await page.waitForFunction(
-      () => document.querySelector("video").duration > 0,
-    );
+    if (!shared) {
+      await page.locator("#file").setInputFiles(movie);
+      await page.waitForFunction(
+        () => document.querySelector("video").duration > 0,
+      );
+    }
   }
-  for (const page of pages)
-    assert.match(
-      await page.locator("#movieTime").textContent(),
-      /00:00:00 \/ 00:00:30/,
-    );
+  if (!shared)
+    for (const page of pages)
+      assert.match(
+        await page.locator("#movieTime").textContent(),
+        /00:00:00 \/ 00:00:30/,
+      );
   // Exercise the real vendored video fallback with the native API absent.
   // This is API feature simulation, not proof of physical power management.
   const fallbackContext = await browser.newContext({
@@ -96,12 +101,18 @@ try {
       await c.locator("#wakeStatus").textContent(),
       /prepare this screen first/,
     );
-    await c.locator("#file").setInputFiles(join(dir, "movie.mp4"));
+    await c.locator("#file").setInputFiles(movie);
     await c.waitForFunction(() => document.querySelector("video").duration > 0);
     await c.locator("#create").click();
     await c.waitForFunction(
       () => document.querySelector("#players").children.length === 1,
     );
+    if (shared)
+      await c.waitForFunction(
+        () =>
+          document.querySelector("video").currentSrc.includes("/stream/") &&
+          document.querySelector("video").duration > 0,
+      );
     await c.locator("#prepare").click();
     await c.locator("#wakeFallback").click();
     await c.waitForFunction(() =>
@@ -158,6 +169,20 @@ try {
     () => document.querySelector("#players").children.length === 2,
   );
   console.log("Paired");
+  if (shared) {
+    for (const page of pages) {
+      await page.waitForFunction(
+        () =>
+          document.querySelector("video").currentSrc.includes("/stream/") &&
+          document.querySelector("video").duration > 0,
+      );
+      assert.equal(await page.locator("#file").inputValue(), "");
+      assert.match(
+        await page.locator("#media").textContent(),
+        /Streaming: movie.mp4/,
+      );
+    }
+  }
   for (const p of pages) await p.locator("#prepare").click();
   console.log("Prepared");
   await a.waitForFunction(() =>
@@ -189,7 +214,12 @@ try {
     Math.abs(times[0].time - times[1].time) < 0.5,
     JSON.stringify(times),
   );
-  console.log("Two-browser local playback passed:", times);
+  console.log(
+    shared
+      ? "Two-browser shared playback passed:"
+      : "Two-browser local playback passed:",
+    times,
+  );
   await a.locator("#fullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement?.id === "screen");
   await a.locator("#fsPause").click();

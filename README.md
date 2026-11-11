@@ -2,14 +2,14 @@
 
 **One Movie. Every Screen. Together.**
 
-Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
+Browser-first proof of concept for families watching their own video files on multiple screens. A computer runs the local companion. Each screen can select its own copy, or all screens can stream one file from the companion. Sessions run on a private local network without an account or internet connection. The coordinator caps sessions at four players including the parent. See the [standalone Android roadmap](docs/STANDALONE-ROADMAP.md).
 
 ## Run
 
 Install Node.js 22 or newer and npm on the companion computer (Windows, Linux, or macOS):
 
 ```sh
-npm install
+npm ci
 npm test
 npm start
 ```
@@ -38,6 +38,16 @@ On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the comp
 
 The companion can run on a third computer while one Fire tablet acts as parent. A companion browser need not join. A parent who joins on a laptop counts as one of four players and must select and prepare the movie too. A separate non-playing remote is deferred.
 
+## Stream a single file from the laptop
+
+Stop the previous companion, or choose a different port. On Kubuntu, start this development branch with an MP4 stored on the laptop:
+
+```sh
+BACKSEAT_SHARED_MOVIE="/absolute/path/to/movie.mp4" HOST=0.0.0.0 PORT=8788 npm start
+```
+
+Open `http://LAPTOP_LAN_IP:8788` on both Fire HD 10s. Start a session on one tablet, join on the other, and wait for both to show the streamed movie and its duration. Tap **Prepare this screen** on each, then **Play together** on the parent. The file picker is disabled while the room uses the shared source. The source is selected at startup. To change it, restart the companion and create a fresh room. Use H.264/AAC MP4 for the first test. Each paired screen gets its own stream URL for the duration of its connection.
+
 ## What this prototype does
 
 Local file/object-URL playback; same-origin WebSocket pairing; parent-only commands; scheduled play; clock offset/RTT estimates; drift telemetry, adaptive rate corrections and hard seeks; pause on reported buffering/disconnect; tab rejoin recovery; basic movie size/duration mismatch rejection; per-player volume/WebVTT; offline shell on secure origins; and a WebRTC signaling/data-channel connectivity probe.
@@ -50,12 +60,12 @@ LAN HTTP works without internet while the companion runs, but `http://192.168…
 
 ## Tests
 
-`npm test` runs pure sync math and real local WebSocket integration tests using Node's test runner. Browser checks additionally need Playwright, Chrome/Chromium, and FFmpeg:
+`npm test` runs sync, display, room coordinator, and local HTTP/WebSocket tests. Browser checks use the locked Playwright dev dependency, Chrome/Chromium, and FFmpeg:
 
 ```sh
-npm install --no-save playwright
 npx playwright install chromium
-node tests/browser.mjs
+npm run test:browser
+npm run test:stream
 ```
 
 `CHROME_PATH` can point to an installed Chrome instead. `PLAYWRIGHT_MODULE` is an optional absolute module path for preinstalled test environments. `SCREENSHOT_PATH` optionally saves the final browser screenshot. Browser tests generate and remove a synthetic movie in a temporary folder. They use two independent browser contexts on one computer; this cannot establish real two-device performance or network isolation behavior.

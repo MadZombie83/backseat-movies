@@ -1,4 +1,4 @@
-const CACHE = "backseat-shell-v4";
+const CACHE = "backseat-shell-v5";
 const SHELL = [
   "/",
   "/index.html",
@@ -26,9 +26,11 @@ self.addEventListener("activate", (e) =>
   ),
 );
 self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
   if (
     e.request.method === "GET" &&
-    new URL(e.request.url).origin === self.location.origin
+    url.origin === self.location.origin &&
+    SHELL.includes(url.pathname)
   )
     e.respondWith(
       fetch(e.request).catch(() =>

@@ -21,6 +21,7 @@ let ws,
   offset = 0,
   connected = false,
   media = null,
+  sharedMovie,
   prepared = false,
   playbackAuthorized = false,
   autoplayBlocked = false,
@@ -67,6 +68,7 @@ function connect(create = false) {
   connected = false;
   display.refresh();
   seq = -1;
+  state = undefined;
   samples = [];
   offset = 0;
   prepared = false;
@@ -97,6 +99,7 @@ function connect(create = false) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      setSharedMovie(m.sharedMovie);
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
@@ -174,6 +177,23 @@ function connect(create = false) {
       "Cannot reach companion. Check address, firewall, and hotspot isolation.",
     );
 }
+function setSharedMovie(movie) {
+  if (!movie && !sharedMovie) return;
+  sharedMovie = movie;
+  media = null;
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = undefined;
+  $("file").value = "";
+  $("file").disabled = !!movie;
+  if (movie) {
+    $("media").textContent = "Streaming: " + movie.name;
+    v.src = movie.url;
+  } else {
+    v.removeAttribute("src");
+    v.load();
+    $("media").textContent = "Choose a local movie.";
+  }
+}
 function schedulePlay() {
   clearTimeout(playTimer);
   if (media && localStartAt() > performance.now() + offset)
@@ -193,13 +213,22 @@ async function applyPlay() {
     return;
   }
   const revision = seq;
+  const source = v.src;
+  const socket = ws;
   alignPosition(localTarget());
   try {
     await v.play();
   } catch (err) {
     // A newer pause/seek can interrupt an outstanding play promise.
     // That is not loss of the user's playback permission.
-    if (revision !== seq || !state?.playing || !connected) return;
+    if (
+      revision !== seq ||
+      source !== v.src ||
+      socket !== ws ||
+      !state?.playing ||
+      !connected
+    )
+      return;
     if (err.name === "AbortError") {
       if (host === id)
         send({
@@ -228,6 +257,7 @@ async function applyPlay() {
   }
 }
 $("file").onchange = () => {
+  if (sharedMovie) return;
   prepared = false;
   playbackAuthorized = false;
   autoplayBlocked = false;
@@ -242,9 +272,12 @@ $("file").onchange = () => {
   $("media").textContent = f.name + " · " + f.size + " bytes";
 };
 v.onloadedmetadata = () => {
-  const f = $("file").files[0];
+  const f = sharedMovie || $("file").files[0];
+  if (!f) return;
   media = { size: f.size, duration: v.duration };
-  $("media").textContent += ` · ${v.duration.toFixed(1)} seconds`;
+  if (sharedMovie && state && !state.playing) alignPosition(localTarget());
+  $("media").textContent =
+    `${sharedMovie ? "Streaming: " : ""}${f.name} · ${v.duration.toFixed(1)} seconds`;
 };
 v.onerror = () => {
   prepared = false;
@@ -252,7 +285,9 @@ v.onerror = () => {
   media = null;
   ready();
   status(
-    "This browser cannot play this file. Try an MP4 with H.264 video and AAC audio.",
+    v.error?.code === MediaError.MEDIA_ERR_NETWORK
+      ? "Movie connection interrupted. Check the connection to the host."
+      : "Could not play this movie. Check the host or try an MP4 with H.264 video and AAC audio.",
   );
 };
 $("prepare").onclick = async () => {
@@ -261,8 +296,12 @@ $("prepare").onclick = async () => {
       "This screen is already playing. Use the parent controls to pause.",
     );
   if (!media) return status("Select a playable movie first.");
+  const source = v.src;
+  const socket = ws;
+  const wasConnected = connected;
   try {
     await v.play();
+    if (source !== v.src || socket !== ws || wasConnected !== connected) return;
     v.pause();
     prepared = true;
     playbackAuthorized = true;
@@ -270,6 +309,7 @@ $("prepare").onclick = async () => {
     ready();
     status("This screen is prepared. Parent can start when everyone is ready.");
   } catch (err) {
+    if (source !== v.src || socket !== ws || wasConnected !== connected) return;
     status("Playback was blocked: " + err.message);
   }
 };

@@ -1,7 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { WebSocket } from "ws";
 import { createApp } from "../src/server.mjs";
+async function start(t, options) {
+  const app = createApp(options);
+  const clients = [];
+  t.after(async () => {
+    for (const c of clients) c.ws.terminate();
+    app.wss.close();
+    if (app.server.listening)
+      await new Promise((resolve) => app.server.close(resolve));
+  });
+  await new Promise((resolve, reject) => {
+    app.server.once("error", reject);
+    app.server.listen(0, "127.0.0.1", resolve);
+  });
+  const host = `127.0.0.1:${app.server.address().port}`;
+  const add = async (hello) => {
+    const c = await client(`ws://${host}`, hello);
+    clients.push(c);
+    return c;
+  };
+  return { add, root: `http://${host}` };
+}
 async function client(url, hello) {
   const ws = new WebSocket(url);
   const queue = [];
@@ -20,20 +44,7 @@ async function client(url, hello) {
   return { ws, send, wait };
 }
 test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", async (t) => {
-  const app = createApp();
-  await new Promise((r) => app.server.listen(0, "127.0.0.1", r));
-  const url = `ws://127.0.0.1:${app.server.address().port}`;
-  const clients = [];
-  t.after(() => {
-    for (const c of clients) c.ws.terminate();
-    app.wss.close();
-    app.server.close();
-  });
-  const add = async (h) => {
-    const c = await client(url, h);
-    clients.push(c);
-    return c;
-  };
+  const { add } = await start(t);
   const a = await add({ create: true, name: "Parent" }),
     wa = await a.wait((m) => m.type === "welcome");
   const b = await add({ code: wa.code, name: "Child" }),
@@ -88,4 +99,51 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   assert.equal((await a.wait((m) => m.type === "pong")).t0, 42);
   a.send({ type: "signal", to: wb.id, data: { type: "offer", sdp: "probe" } });
   assert.equal((await rejoin.wait((m) => m.type === "signal")).from, wa.id);
+});
+
+test("serve authorized byte ranges and replace stream access on rejoin", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "backseat-stream-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const filename = join(directory, "movie.mp4");
+  const bytes = Buffer.from("0123456789");
+  writeFileSync(filename, bytes);
+  const { add, root } = await start(t, { sharedMoviePath: filename });
+  const welcome = (screen) => screen.wait((m) => m.type === "welcome");
+  const parent = await add({ create: true });
+  const room = await welcome(parent);
+  const viewer = await add({ code: room.code });
+  const member = await welcome(viewer);
+  const other = await welcome(await add({ create: true }));
+  assert.equal(member.sharedMovie.name, "movie.mp4");
+  assert.equal(member.sharedMovie.size, bytes.length);
+  assert.notEqual(room.sharedMovie.url, member.sharedMovie.url);
+  const url = root + member.sharedMovie.url;
+  const crossed = url.replace(
+    `/stream/${room.code}/`,
+    `/stream/${other.code}/`,
+  );
+  assert.equal((await fetch(crossed)).status, 404);
+  const part = await fetch(url, { headers: { Range: "bytes=2-4" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), "bytes 2-4/10");
+  assert.equal(await part.text(), "234");
+  const head = await fetch(url, {
+    method: "HEAD",
+    headers: { Range: "bytes=-2" },
+  });
+  assert.equal(head.status, 206);
+  assert.equal(head.headers.get("content-length"), "2");
+  assert.equal(await head.text(), "");
+  const invalid = await fetch(url, { headers: { Range: "bytes=10-" } });
+  assert.equal(invalid.status, 416);
+  assert.equal(invalid.headers.get("content-range"), "bytes */10");
+  const replacement = await welcome(
+    await add({ code: room.code, token: member.token }),
+  );
+  assert.equal(replacement.id, member.id);
+  assert.equal((await fetch(url)).status, 404);
+  const active = root + replacement.sharedMovie.url;
+  assert.equal(await (await fetch(active)).text(), bytes.toString());
+  writeFileSync(filename, "replaced");
+  assert.equal((await fetch(active)).status, 409);
 });
