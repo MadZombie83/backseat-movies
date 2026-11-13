@@ -5,12 +5,15 @@ android {
     namespace 'com.backseatmovies.player'
     compileSdk 35
 
+    sourceSets.main.assets.srcDir('../../public')
+    packaging.resources.excludes += ['META-INF/INDEX.LIST', 'META-INF/io.netty.versions.properties']
+
     defaultConfig {
         applicationId 'com.backseatmovies.player'
         minSdk 26
         targetSdk 33
-        versionCode 4
-        versionName '0.1.2-preview.2'
+        versionCode 5
+        versionName '0.1.2-preview.3'
     }
 
     buildTypes {
@@ -23,4 +26,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation 'io.netty:netty-codec-http:4.1.140.Final'
+    implementation 'io.netty:netty-handler:4.1.140.Final'
 }

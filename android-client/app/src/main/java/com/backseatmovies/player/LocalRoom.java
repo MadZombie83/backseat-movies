@@ -1,0 +1,285 @@
+package com.backseatmovies.player;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.security.SecureRandom;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.LongSupplier;
+
+/** Single-room implementation of the Backseat v1 wire contract. Called on one event loop. */
+final class LocalRoom {
+    interface Peer {
+        void send(JSONObject message);
+        void close();
+        boolean isLocal();
+    }
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final String code = Integer.toString(100000 + RANDOM.nextInt(900000));
+    private final Map<String, Member> members = new LinkedHashMap<>();
+    private final LongSupplier clock;
+    private final String movieName;
+    private final long movieSize;
+    private String host;
+    private long seq;
+    private double position;
+    private long at;
+    private boolean playing;
+    private String reason = "Prepare every screen";
+
+    LocalRoom(LongSupplier clock, String movieName, long movieSize) {
+        this.clock = clock;
+        this.movieName = movieName;
+        this.movieSize = movieSize;
+        at = clock.getAsLong();
+    }
+
+    private static final class Member {
+        final String id = token(8);
+        final String token = token(24);
+        final String name;
+        Peer peer;
+        String streamToken;
+        double duration;
+        boolean ready;
+        long left;
+        Long drift;
+
+        Member(String name) { this.name = name; }
+    }
+
+    Connection connect(Peer peer) { return new Connection(peer); }
+
+    final class Connection {
+        private final Peer peer;
+        private Member member;
+        private long window = clock.getAsLong();
+        private int messages;
+
+        Connection(Peer peer) { this.peer = peer; }
+
+        void receive(String raw) {
+            if (member != null && member.peer != peer) return;
+            long now = clock.getAsLong();
+            if (now - window >= 1000) {
+                window = now;
+                messages = 0;
+            }
+            if (++messages > 30) {
+                peer.close();
+                return;
+            }
+            try {
+                JSONObject message = new JSONObject(raw);
+                if (!(message.opt("v") instanceof Number) || message.optDouble("v") != 1) {
+                    error("Unsupported protocol version");
+                    return;
+                }
+                String type = message.getString("type");
+                if ("ping".equals(type)) {
+                    double t0 = number(message, "t0");
+                    peer.send(json("v", 1, "type", "pong", "t0", t0, "server", now));
+                } else if (member == null) {
+                    if ("hello".equals(type)) join(message, now);
+                    else error("Pair first");
+                } else {
+                    switch (type) {
+                        case "ready":
+                            JSONObject media = message.optJSONObject("media");
+                            Object ready = message.opt("ready");
+                            if (!(ready instanceof Boolean)) throw new JSONException("ready");
+                            member.duration = media == null ? 0 : finiteOrZero(media, "duration");
+                            member.ready = Boolean.TRUE.equals(ready) && media != null
+                                    && finiteOrZero(media, "size") == movieSize
+                                    && member.duration > 0 && member.duration <= 604800;
+                            if (!member.ready) pause("A screen is not ready", now);
+                            broadcast();
+                            break;
+                        case "buffer":
+                            member.ready = false;
+                            pause("A screen is buffering; wait until ready, then parent presses Play", now);
+                            broadcast();
+                            break;
+                        case "command":
+                            command(message, now);
+                            break;
+                        case "telemetry":
+                            member.drift = Math.round(number(message, "drift") * 1000);
+                            break;
+                        case "signal":
+                            Member recipient = members.get(message.getString("to"));
+                            JSONObject data = message.getJSONObject("data");
+                            if (recipient != null && recipient.peer != null && data.toString().length() < 10000) {
+                                recipient.peer.send(json("v", 1, "type", "signal", "from", member.id, "data", data));
+                            }
+                            break;
+                        default:
+                            error("Invalid message");
+                    }
+                }
+            } catch (JSONException invalid) {
+                error("Invalid message");
+            }
+        }
+
+        private void join(JSONObject message, long now) throws JSONException {
+            boolean create = Boolean.TRUE.equals(message.opt("create"));
+            if (create) {
+                if (!peer.isLocal()) {
+                    error("Create the room from the device hosting the movie.");
+                    return;
+                }
+                if (host != null) {
+                    error("This device already hosts a room. Stop hosting to start a new room.");
+                    return;
+                }
+            } else if (host == null || !code.equals(message.opt("code"))) {
+                error("Session not found. Check address and code.");
+                return;
+            }
+            String resumeToken = message.optString("token", "");
+            for (Member candidate : members.values()) {
+                if (candidate.token.equals(resumeToken)) member = candidate;
+            }
+            if (member == null && !resumeToken.isEmpty()) {
+                error("This screen's room access expired. Enter the room code again.");
+                return;
+            }
+            if (member == null) {
+                if (members.size() >= 4) {
+                    error("This session already has four players");
+                    return;
+                }
+                String name = message.optString("name", "Screen").trim();
+                if (name.isEmpty()) name = "Screen";
+                member = new Member(name.substring(0, Math.min(30, name.length())));
+                members.put(member.id, member);
+                if (create) host = member.id;
+            }
+            Peer previous = member.peer;
+            member.peer = peer;
+            if (previous != null) previous.close();
+            member.ready = false;
+            member.streamToken = token(24);
+            pause("A screen joined; prepare it, then parent presses Play", now);
+            peer.send(json("v", 1, "type", "welcome", "id", member.id, "token", member.token, "code", code,
+                    "sharedMovie", json("name", movieName, "size", movieSize,
+                    "url", "/stream/" + code + "/" + member.streamToken)));
+            broadcast();
+        }
+
+        private void command(JSONObject message, long now) throws JSONException {
+            if (!member.id.equals(host)) {
+                error("Only the parent screen controls playback");
+                return;
+            }
+            String action = message.getString("action");
+            double next = number(message, "position");
+            if (next < 0 || next > 604800 || !("play".equals(action)
+                    || "pause".equals(action) || "seek".equals(action))) {
+                error("Invalid playback command");
+                return;
+            }
+            if ("play".equals(action)) {
+                double duration = members.get(host).duration;
+                for (Member player : members.values()) {
+                    if (player.peer == null || !player.ready || Math.abs(player.duration - duration) > 0.5) {
+                        error("Every screen must be connected, prepared, and have matching movie size and duration");
+                        return;
+                    }
+                }
+            }
+            seq++;
+            position = next;
+            at = now + ("play".equals(action) ? 800 : 0);
+            playing = "play".equals(action) || ("seek".equals(action) && playing);
+            reason = action;
+            broadcast();
+        }
+
+        void disconnect() {
+            if (member == null || member.peer != peer) return;
+            member.peer = null;
+            member.ready = false;
+            member.left = clock.getAsLong();
+            pause("A screen disconnected", member.left);
+            broadcast();
+        }
+
+        private void error(String message) {
+            peer.send(json("v", 1, "type", "error", "message", message));
+        }
+    }
+
+    boolean canStream(String path) {
+        for (Member player : members.values()) {
+            if (player.peer != null && path.equals("/stream/" + code + "/" + player.streamToken)) return true;
+        }
+        return false;
+    }
+
+    void sweep() {
+        long now = clock.getAsLong();
+        members.values().removeIf(player -> !player.id.equals(host) && player.peer == null && now - player.left > 60000);
+        broadcast();
+    }
+
+    private void pause(String message, long now) {
+        if (playing) position += Math.max(0, now - at) / 1000.0;
+        seq++;
+        at = now;
+        playing = false;
+        reason = message;
+    }
+
+    private void broadcast() {
+        JSONArray roster = new JSONArray();
+        for (Member player : members.values()) {
+            roster.put(json("id", player.id, "name", player.name, "online", player.peer != null,
+                    "ready", player.ready, "drift", player.drift == null ? JSONObject.NULL : player.drift));
+        }
+        JSONObject message = json("v", 1, "type", "state", "code", code, "host", host,
+                "state", json("seq", seq, "position", position, "at", at, "playing", playing, "reason", reason),
+                "players", roster);
+        for (Member player : members.values()) if (player.peer != null) player.peer.send(message);
+    }
+
+    private static double finiteOrZero(JSONObject object, String key) {
+        Object value = object.opt(key);
+        if (!(value instanceof Number)) return 0;
+        double number = ((Number) value).doubleValue();
+        return Double.isFinite(number) ? number : 0;
+    }
+
+    private static double number(JSONObject object, String key) throws JSONException {
+        Object value = object.opt(key);
+        if (value instanceof Number && Double.isFinite(((Number) value).doubleValue())) {
+            return ((Number) value).doubleValue();
+        }
+        throw new JSONException(key);
+    }
+
+    private static JSONObject json(Object... fields) {
+        JSONObject object = new JSONObject();
+        try {
+            for (int i = 0; i < fields.length; i += 2) object.put((String) fields[i], fields[i + 1]);
+        } catch (JSONException impossible) {
+            throw new IllegalArgumentException(impossible);
+        }
+        return object;
+    }
+
+    private static String token(int length) {
+        byte[] bytes = new byte[length];
+        RANDOM.nextBytes(bytes);
+        char[] chars = new char[length * 2];
+        for (int i = 0; i < length; i++) {
+            chars[2 * i] = Character.forDigit((bytes[i] >>> 4) & 15, 16);
+            chars[2 * i + 1] = Character.forDigit(bytes[i] & 15, 16);
+        }
+        return new String(chars);
+    }
+}

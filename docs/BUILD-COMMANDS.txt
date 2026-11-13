@@ -1,16 +1,22 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Version 0.1.2-preview.2 | Git tag v0.1.2-preview.2
+Version 0.1.2-preview.3 | Git tag v0.1.2-preview.3
 
 1. OPEN THE SOURCE FOLDER
 
-Open a terminal and run:
+Download Backseat-Movies-0.1.2-preview.3-source.zip from the GitHub
+main branch. Open a terminal and run these commands if it is in Downloads:
+
+    cd "$HOME/Downloads"
+    unzip Backseat-Movies-0.1.2-preview.3-source.zip
+    cd Backseat-Movies-0.1.2-preview.3
+
+You can also build from the existing development checkout:
 
     cd "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/outputs/backseat-movies-dev"
 
-For a future version, open a terminal inside the folder containing
-Build-Backseat-Movies.sh. The builder reads the version from the source
-and names the packages for you.
+For future versions, use the folder containing Build-Backseat-Movies.sh.
+The builder reads the version from the source and names the packages.
 
 2. CHECK ALL THREE TARGETS
 
@@ -41,16 +47,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v0.1.2-preview.2/. Each run gets its own build folder.
+releases/v0.1.2-preview.3/. Each run gets its own build folder.
 
-    ls -lt releases/v0.1.2-preview.2/
-    find releases/v0.1.2-preview.2 -maxdepth 2 -type f -print
+    ls -lt releases/v0.1.2-preview.3/
+    find releases/v0.1.2-preview.3 -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-0.1.2-preview.2-Windows-x64-Setup.exe
-    Backseat-Movies-0.1.2-preview.2-Linux-x86_64.AppImage
-    Backseat-Movies-0.1.2-preview.2-Android.apk
+    Backseat-Movies-0.1.2-preview.3-Windows-x64-Setup.exe
+    Backseat-Movies-0.1.2-preview.3-Linux-x86_64.AppImage
+    Backseat-Movies-0.1.2-preview.3-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -58,9 +64,22 @@ Open a terminal in that build folder to check the files again:
 
     sha256sum -c SHA256SUMS.txt
 
-The desktop packages host a room. The debug APK is a Fire tablet player
-that connects to the desktop host. The local tag identifies the source
-for a future GitHub prerelease. Test the packages before distributing.
+The desktop packages and Fire preview APK can host a room. Start with
+an H.264/AAC MP4 saved on the host. For the first laptop-free test, put
+your Galaxy and both Fires on the same Wi-Fi or the Galaxy hotspot.
+Turn off cellular data and keep the host app visible.
+
+1. On the Galaxy, tap Host local movie and select the MP4.
+2. Tap Start parent session in the player. Note the six-digit code.
+3. On each Fire, enter the network address shown above the host player,
+   tap Connect to host, and join with the code.
+4. Prepare each screen. Tap Play together on the host. Check pause,
+   seek, and rejoin. Repeat with one Fire hosting on the Galaxy hotspot.
+5. Tap Stop hosting to close the room.
+
+This preview uses the existing WebView player and address/code pairing.
+Report the device, network, and the step that failed if you hit a problem.
+Test the packages before distributing.
 
 5. IF A CHECK OR BUILD FAILS
 

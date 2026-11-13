@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+commit="${BACKSEAT_SOURCE_COMMIT:-$(bash ../scripts/source-commit.sh)}"
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 if [[ -n "${JAVA_HOME:-}" ]]; then
@@ -41,5 +42,5 @@ fi
 cd app/build/outputs/apk/debug
 "$signer" verify app-debug.apk
 sha256sum app-debug.apk > SHA256SUMS.txt
-git rev-parse HEAD > SOURCE-COMMIT.txt
+printf '%s\n' "$commit" > SOURCE-COMMIT.txt
 printf 'APK: %s/app-debug.apk\n' "$PWD"

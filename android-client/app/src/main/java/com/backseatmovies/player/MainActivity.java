@@ -23,19 +23,22 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.URI;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import android.os.SystemClock;
 
-/**
- * Standalone Android player shell for the existing Backseat Movies web app.
- *
- * This APK does NOT host a synchronization server. It connects to the
- * user's own companion server on a trusted local Wi-Fi network.
- * The WebView gets no JavaScript-to-native bridge.
- */
+/** Hosts or joins a local room using the existing Backseat player. */
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
-    private static final String PREFS = "backseat-native";
+    private static final int HOST_PICKER_REQUEST = 102;
     private static final String URL_KEY = "server-url";
     private static final String AWAKE_KEY = "keep-awake";
 
@@ -49,6 +52,12 @@ public final class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private ValueCallback<Uri[]> pendingFiles;
     private String connectedOrigin;
+    private final ExecutorService hostWorker = Executors.newSingleThreadExecutor();
+    private LocalHost localHost;
+    private Button hostButton;
+    private Button connect;
+    private String hostAddresses;
+    private int hostGeneration;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -86,12 +95,31 @@ public final class MainActivity extends Activity {
         content.addView(address, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        Button connect = new Button(this);
-        connect.setText("Connect to companion");
+        connect = new Button(this);
+        connect.setText("Connect to host");
         connect.setTextColor(getColor(R.color.brand_navy));
         connect.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
         content.addView(connect);
         connect.setOnClickListener(v -> connectToServer(address.getText().toString().trim()));
+
+        hostButton = new Button(this);
+        hostButton.setText("Host local movie");
+        content.addView(hostButton);
+        hostButton.setOnClickListener(v -> {
+            if (localHost != null) {
+                stopHosting();
+                return;
+            }
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.setType("video/*");
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+            try {
+                startActivityForResult(picker, HOST_PICKER_REQUEST);
+            } catch (ActivityNotFoundException error) {
+                status.setText("No system movie picker is available.");
+            }
+        });
 
         stayAwake = new CheckBox(this);
         stayAwake.setText("Keep screen awake while Backseat Movies is open");
@@ -104,7 +132,7 @@ public final class MainActivity extends Activity {
         content.addView(stayAwake);
 
         status = new TextView(this);
-        status.setText("Start the companion on your laptop, then enter its LAN address.");
+        status.setText("Host a movie on this device or enter the address of another host.");
         status.setTextColor(getColor(R.color.brand_text_secondary));
         content.addView(status);
 
@@ -133,7 +161,8 @@ public final class MainActivity extends Activity {
             }
             @Override
             public void onPageFinished(WebView view, String url) {
-                status.setText("Companion address: " + connectedOrigin);
+                if (!url.equals(connectedOrigin) && !url.equals(connectedOrigin + "/")) return;
+                status.setText(localHost != null ? hostAddresses : "Host address: " + connectedOrigin);
             }
         });
         player.setWebChromeClient(new WebChromeClient() {
@@ -193,6 +222,88 @@ public final class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putString(URL_KEY, origin).apply();
         status.setText("Connecting to " + origin + "…");
         player.loadUrl(origin);
+    }
+
+    private void startHosting(Uri uri) {
+        int generation = ++hostGeneration;
+        hostButton.setEnabled(false);
+        connect.setEnabled(false);
+        status.setText("Opening the selected movie…");
+        hostWorker.execute(() -> {
+            LocalHost candidate = null;
+            try {
+                LocalMovie movie = new LocalMovie(getContentResolver(), uri);
+                Map<String, LocalHost.Asset> assets = new LinkedHashMap<>();
+                loadAsset(assets, "index.html", "text/html; charset=utf-8");
+                loadAsset(assets, "style.css", "text/css");
+                loadAsset(assets, "app.mjs", "text/javascript");
+                loadAsset(assets, "display.mjs", "text/javascript");
+                loadAsset(assets, "sync.mjs", "text/javascript");
+                loadAsset(assets, "vendor/NoSleep.min.js", "text/javascript");
+                loadAsset(assets, "icon.svg", "image/svg+xml");
+                loadAsset(assets, "manifest.webmanifest", "application/manifest+json");
+                loadAsset(assets, "sw.js", "text/javascript");
+                candidate = new LocalHost(movie, assets, SystemClock::elapsedRealtime);
+                int port = candidate.start("0.0.0.0");
+                StringBuilder addresses = new StringBuilder();
+                for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!network.isUp()) continue;
+                    for (InetAddress ip : Collections.list(network.getInetAddresses())) {
+                        if (LocalHost.isLan(ip) && !ip.isLoopbackAddress()) {
+                            if (addresses.length() > 0) addresses.append(" · ");
+                            addresses.append("http://").append(ip.getHostAddress()).append(':').append(port);
+                        }
+                    }
+                }
+                String message = addresses.length() == 0
+                        ? "No local address found. Connect Wi-Fi or turn on the hotspot before hosting."
+                        : "On other screens, open " + addresses + " and enter the room code.";
+                LocalHost started = candidate;
+                runOnUiThread(() -> {
+                    if (generation != hostGeneration || isDestroyed() || isFinishing()) {
+                        started.close();
+                        return;
+                    }
+                    localHost = started;
+                    hostAddresses = message;
+                    hostButton.setText("Stop hosting");
+                    hostButton.setEnabled(true);
+                    status.setText(message);
+                    connectedOrigin = "http://127.0.0.1:" + port;
+                    player.loadUrl(connectedOrigin);
+                });
+            } catch (Exception failure) {
+                if (candidate != null) candidate.close();
+                runOnUiThread(() -> {
+                    if (generation != hostGeneration || isDestroyed()) return;
+                    hostButton.setEnabled(true);
+                    connect.setEnabled(true);
+                    status.setText("Could not host this movie. Check the network and choose a video saved on this device.");
+                });
+            }
+        });
+    }
+
+    private void loadAsset(Map<String, LocalHost.Asset> assets, String path, String mime)
+            throws java.io.IOException {
+        try (InputStream input = getAssets().open(path)) {
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            assets.put("/" + path, new LocalHost.Asset(mime, bytes.toByteArray()));
+        }
+    }
+
+    private void stopHosting() {
+        hostGeneration++;
+        if (localHost != null) localHost.close();
+        localHost = null;
+        connectedOrigin = null;
+        hostButton.setText("Host local movie");
+        connect.setEnabled(true);
+        player.loadUrl("about:blank");
+        status.setText("Hosting stopped.");
     }
 
     private static String originOf(String input) {
@@ -262,6 +373,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == HOST_PICKER_REQUEST && resultCode == RESULT_OK && data != null
+                && data.getData() != null) {
+            startHosting(data.getData());
+        }
         if (requestCode == FILE_PICKER_REQUEST && pendingFiles != null) {
             pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
             pendingFiles = null;
@@ -270,6 +385,9 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        hostGeneration++;
+        if (localHost != null) localHost.close();
+        hostWorker.shutdownNow();
         if (pendingFiles != null) {
             pendingFiles.onReceiveValue(null);
             pendingFiles = null;

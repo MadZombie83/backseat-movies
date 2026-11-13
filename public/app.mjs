@@ -103,7 +103,9 @@ function connect(create = false) {
       display.refresh();
       $("code").value = m.code;
       $("pairing").textContent =
-        `Open ${location.origin} on each screen. Join code: ${m.code}`;
+        location.hostname === "127.0.0.1"
+          ? `Join code: ${m.code}. On other screens, use the host’s local network address.`
+          : `Open ${location.origin} on each screen. Join code: ${m.code}`;
       status("Paired. Tap Prepare on each screen, then parent presses Play.");
     }
     if (m.type === "error") {

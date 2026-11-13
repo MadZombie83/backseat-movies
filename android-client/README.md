@@ -2,7 +2,7 @@
 
 For the current Fire preview APK build, use the [local installer guide](../docs/BUILD-INSTALLERS.md).
 
-This is an initial **sideloadable Android/Fire OS player shell** for the existing web application. The WebView runs inside a dedicated Android Activity, not in Amazon Silk or Chrome. It does **not** yet embed the Node coordinator or host a session on a Fire tablet.
+The APK hosts or joins a Backseat Movies room. Hosting uses Android's document picker, an embedded HTTP/WebSocket server, and the existing WebView player. Android hosts one room and one selected movie per foreground session.
 
 ## What it does
 
@@ -18,17 +18,13 @@ This is an initial **sideloadable Android/Fire OS player shell** for the existin
 
 Open the `android-client` folder in Android Studio and let it sync the Gradle project (Android SDK 35, JDK 17, Gradle 8.14.6, Android Gradle Plugin 8.11.1). The Gradle wrapper JAR isn't checked in; a locally installed Gradle can generate it with `gradle wrapper --gradle-version 8.14.6`, or use Android Studio's local Gradle. Build the **debug** variant (Build > Build APK(s)). Alternatively, the separate GitHub Actions workflow uploads a debug APK for this branch after a successful CI build.
 
-1. Start the existing companion on a computer: `HOST=0.0.0.0 npm start` on Linux, or `$env:HOST="0.0.0.0"; npm start` in PowerShell.
-2. Install the debug APK onto one or two Fire tablets. Enable sideloading only as needed, and use a trusted build from your own repository.
-3. Connect tablets and computer to a trusted Wi-Fi or hotspot where clients can reach the computer.
-4. Launch **Backseat Movies**, type the computer's private IP (for example `http://192.168.1.50:8787`), and tap **Connect**. File selection, pairing, Prepare, and playback use the existing web UI.
-5. Check physical fullscreen, tablet display sleeping, selecting a movie from microSD, and your existing 5 ms calibration. Compare results with Silk.
+Follow the [build and device test instructions](../docs/BUILD-COMMANDS.txt). Start with a local H.264/AAC MP4 and test on a Galaxy and two Fire tablets without a laptop. Keep the host app visible during playback. To test joining a desktop host, enter its private network address and use the same pairing controls.
 
-**This draft has not been compiled or run on a physical Fire device yet.** The CI workflow is the first build verification gate, not proof that file picking/fullscreen/auto-play work on Fire hardware.
+Android source compilation and JVM HTTP/WebSocket checks passed. The file picker, network reachability, decoding, screen sleep, and synchronized playback still need physical device testing.
 
 ## Important limits
 
-- **Not yet offline standalone hosting:** the computer/server must remain on the local network. No Wi-Fi Direct discovery, USB-C peer transport, native Media3 player or file transfer is implemented.
+- Pairing uses a private IPv4 address and a six-digit code. Automatic discovery, Wi-Fi Direct, background hosting, native Media3 playback, and in-room movie switching remain future work.
 - `android:usesCleartextTraffic=true` is a deliberate **temporary LAN HTTP exception** to reach the current coordinator. Only private IPv4 and `.local`/`.lan` companion hosts are accepted by the connection field; this is not strong authentication or transport encryption. A future signed release should prefer trustworthy TLS / a restricted network security configuration.
 - Android WebView is a distinct runtime from Amazon Silk; decoder behavior, file picker support, fullscreen and autoplay need actual tablet testing.
 - The display stays awake for the whole foreground Activity, not just when a video is playing. Use the native checkbox to opt out or lock the screen manually.

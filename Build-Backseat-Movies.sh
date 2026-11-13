@@ -43,7 +43,7 @@ if [[ "$version" != "$android_version" || "$version" != "$(node -p 'require("./p
   echo "The root, desktop and Android versions must match." >&2
   exit 1
 fi
-toolchain="$(cd ../.. && pwd)/work/android-toolchain"
+toolchain="${BACKSEAT_TOOLCHAIN:-$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/work/android-toolchain}"
 export JAVA_HOME="${JAVA_HOME:-$toolchain/jdk17}"
 export ANDROID_HOME="${ANDROID_HOME:-$toolchain/sdk}"
 
@@ -67,11 +67,7 @@ if $check; then
   exit 0
 fi
 
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "Commit source changes first so the build can record the exact source revision." >&2
-  exit 1
-fi
-commit="$(git rev-parse HEAD)"
+commit="$(bash scripts/source-commit.sh)"
 release_dir="$PWD/releases/v$version"
 mkdir -p -- "$release_dir"
 out="$(mktemp -d "$release_dir/build-XXXXXX")"
