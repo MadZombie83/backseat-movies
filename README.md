@@ -4,6 +4,14 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
+## Current preview: 0.1.2-preview.5
+
+[Download the source ZIP](Backseat-Movies-0.1.2-preview.5-source.zip) and extract it before building. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. Use `android`, `linux`, or `windows` to build one target. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+
+The Android preview can host a local movie. A phone hosting over its system hotspot passed a user hardware test. Preview.5 adds collapsible connection controls in landscape, room QR links with manual pairing as a fallback, timing saved per device, and an optional Android local-only hotspot. Desktop room-link pairing and timing persistence passed local tests. The new Android controls, QR scanning, local-only hotspot, and Fire-hosted playback still need device testing.
+
+The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the preview installers.
+
 ## Run
 
 Install Node.js 22 or newer and npm on the companion computer (Windows, Linux, or macOS):

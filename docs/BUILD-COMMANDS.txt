@@ -1,0 +1,114 @@
+BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
+Kubuntu / Linux laptop | Windows, Linux, and Android
+Version 0.1.2-preview.5
+
+1. OPEN THE SOURCE FOLDER
+
+Download Backseat-Movies-0.1.2-preview.5-source.zip from the GitHub
+main branch. Open a terminal and run these commands if it is in Downloads:
+
+    cd "$HOME/Downloads"
+    unzip Backseat-Movies-0.1.2-preview.5-source.zip
+    cd Backseat-Movies-0.1.2-preview.5
+
+For future versions, use the folder containing Build-Backseat-Movies.sh.
+The builder reads the version from the source and names the packages.
+
+2. CHECK ALL THREE TARGETS
+
+    bash Build-Backseat-Movies.sh all --check
+
+This checks prerequisites without building. The Windows target uses
+Linux makensis. The Android target uses JDK 17 and Android SDK
+Platform 35 with Build-Tools 35.0.0.
+
+3. BUILD THE PACKAGES
+
+    bash Build-Backseat-Movies.sh all
+
+Or open the menu and choose 4 for All:
+
+    bash Build-Backseat-Movies.sh
+
+To build one target, replace all with windows, linux, or android:
+
+    bash Build-Backseat-Movies.sh windows
+    bash Build-Backseat-Movies.sh linux
+    bash Build-Backseat-Movies.sh android
+
+The first build may need internet access to download dependencies.
+The build commands run locally. The Windows installer compiles using
+native Linux tools, with no Wine or GitHub sign-in required.
+
+4. FIND AND VERIFY THE OUTPUT
+
+After completion, the builder prints the full path under
+releases/v0.1.2-preview.5/. Each run gets its own build folder.
+
+    ls -lt releases/v0.1.2-preview.5/
+    find releases/v0.1.2-preview.5 -maxdepth 2 -type f -print
+
+Send these files from the completed build folder:
+
+    Backseat-Movies-0.1.2-preview.5-Windows-x64-Setup.exe
+    Backseat-Movies-0.1.2-preview.5-Linux-x86_64.AppImage
+    Backseat-Movies-0.1.2-preview.5-Android.apk
+    SHA256SUMS.txt
+    SOURCE-COMMIT.txt
+
+Open a terminal in that build folder to check the files again:
+
+    sha256sum -c SHA256SUMS.txt
+
+The desktop packages and Fire preview APK can host a room. Start with
+an H.264/AAC MP4 saved on the host. For the first laptop-free test, put
+your Galaxy and both Fires on the same Wi-Fi or the Galaxy hotspot.
+Turn off cellular data and keep the host app visible.
+
+1. On the Galaxy, tap Host local movie and select the MP4.
+2. Tap Start parent session in the player. Note the six-digit code.
+3. On each Fire, enter the network address shown above the host player,
+   tap Connect to host, and join with the code.
+4. Prepare each screen. Tap Play together on the host. Check pause,
+   seek, and rejoin. Repeat with one Fire hosting on the Galaxy hotspot.
+5. Tap Stop hosting to close the room.
+
+To join from the AppImage or Windows app, open Backseat Movies >
+Join another host (Ctrl+J). Enter the full address shown on the phone
+or tablet, including the port. Then enter the room code in the player
+and choose Join session. Use Backseat Movies > Return to this computer
+to switch back to the laptop's own host.
+
+Test offline Wi-Fi separately. Turn off the system hotspot, open
+connection controls on the host, and tap Start offline Wi-Fi. Grant
+the requested permission. Join the displayed network in each viewer's
+Wi-Fi settings. Then host a local movie and start a parent session.
+
+Tap Show room QR on the host after creating the room. Scan it with a
+viewer camera that opens links, or copy the link into Connect to host
+on Android or Join another host on desktop. The link includes the
+room code. The address and six-digit code still work separately.
+
+Rotate a connected Fire into landscape and check that the connection
+panel collapses. Use Show connection controls to bring it back. Set a
+timing adjustment on one viewer, then stop and restart the room so the
+host port changes. Rejoin and confirm the same device retains the
+number. Compare sound separately. The drift display shows the
+remaining playhead error after applying the adjustment.
+
+This preview uses the existing WebView player and address/code pairing.
+Report the device, network, and the step that failed if you hit a problem.
+Test the packages before distributing.
+
+5. IF A CHECK OR BUILD FAILS
+
+If the Windows check cannot find makensis on a different laptop, run:
+
+    sudo apt update
+    sudo apt install nsis
+    bash Build-Backseat-Movies.sh all --check
+
+If the Android check fails, set JAVA_HOME to JDK 17 and ANDROID_HOME
+to an Android SDK with Platform 35 and Build-Tools 35.0.0.
+
+For a build failure, share the failing target and the last error lines.
