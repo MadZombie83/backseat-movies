@@ -1,8 +1,10 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { normalizeDelay } from "./public/sync.mjs";
 import { join as joinPath } from "node:path";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
-import { parseHostAddress } from "./host-address.mjs";
+import { parseHostInvite } from "./host-address.mjs";
 
 const PORT = Number(process.env.BACKSEAT_PORT || 8787);
 const LOOPBACK = `http://127.0.0.1:${PORT}`;
@@ -91,8 +93,9 @@ ipcMain.handle("backseat:join-host", async (event, address) => {
   const prompt = joinWindow;
   if (!prompt || event.sender !== prompt.webContents || event.senderFrame !== prompt.webContents.mainFrame)
     return "Open Join another host from the Backseat Movies menu.";
-  const origin = parseHostAddress(address);
-  if (!origin) return "Enter a private IPv4 address, including the port shown on the host.";
+  const invite = parseHostInvite(address);
+  if (!invite) return "Enter the host’s private IPv4 address and port, or paste its room link.";
+  const { origin, url } = invite;
   if (joining) return "A connection is already in progress.";
   joining = true;
   const previous = playerOrigin;
@@ -100,7 +103,7 @@ ipcMain.handle("backseat:join-host", async (event, address) => {
   let timer;
   try {
     await Promise.race([
-      window.loadURL(origin),
+      window.loadURL(url),
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Connection timed out")), 8000); }),
     ]);
     window.setTitle(`Backseat Movies · Connected to ${origin}`);
@@ -119,6 +122,20 @@ ipcMain.handle("backseat:join-host", async (event, address) => {
     joining = false;
   }
 });
+ipcMain.handle("backseat:timing", (event, value) => {
+  if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame
+      || new URL(event.senderFrame.url).origin !== playerOrigin) return null;
+  const path = joinPath(app.getPath("userData"), "timing.json");
+  if (value === undefined) {
+    try {
+      const saved = JSON.parse(readFileSync(path, "utf8"));
+      return Number.isFinite(saved) ? normalizeDelay(saved) : null;
+    } catch { return null; }
+  }
+  if (!Number.isFinite(value)) return null;
+  writeFileSync(path, JSON.stringify(normalizeDelay(value)));
+  return null;
+});
 async function openApp() {
   window = new BrowserWindow({
     width: 1080,
@@ -133,7 +150,8 @@ async function openApp() {
       contextIsolation: true,
       sandbox: true,
       webSecurity: true,
-      webviewTag: false
+      webviewTag: false,
+      preload: joinPath(app.getAppPath(), "player-preload.cjs")
     }
   });
   // Only the selected local host can supply the player. It has no IPC bridge.

@@ -242,12 +242,23 @@ try {
     await b.locator("#timingValue").textContent(),
     "No timing adjustment",
   );
-  await new Promise((r) => setTimeout(r, 1200));
-  const calibrated = await Promise.all(
-    pages.map((p) => p.locator("video").evaluate((v) => v.currentTime)),
-  );
+  // A streamed seek can take longer than a local seek. Measure playheads
+  // after both are playing and the calibrated target has settled.
+  let calibrated;
+  const calibrationDeadline = Date.now() + 6000;
+  do {
+    calibrated = await Promise.all(
+      pages.map((p) => p.locator("video").evaluate((v) => ({
+        time: v.currentTime, playing: !v.paused && !v.seeking && v.readyState >= 3,
+      }))),
+    );
+    if (calibrated.every((v) => v.playing) &&
+        Math.abs(calibrated[1].time - calibrated[0].time - 0.25) < 0.15) break;
+    await new Promise((r) => setTimeout(r, 200));
+  } while (Date.now() < calibrationDeadline);
   assert.ok(
-    Math.abs(calibrated[1] - calibrated[0] - 0.25) < 0.15,
+    calibrated.every((v) => v.playing) &&
+      Math.abs(calibrated[1].time - calibrated[0].time - 0.25) < 0.15,
     JSON.stringify(calibrated),
   );
   await a.locator("#pause").click();

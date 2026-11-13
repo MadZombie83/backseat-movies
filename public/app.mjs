@@ -32,6 +32,8 @@ let ws,
   peers = [],
   rtc;
 let timingDelayMs = 0;
+let timingRevision = 0;
+let timingPort;
 try {
   timingDelayMs = normalizeDelay(
     Number(localStorage.getItem("backseatTimingDelayMs")),
@@ -344,11 +346,16 @@ function renderTiming() {
       ? "No timing adjustment"
       : `${Math.abs(timingDelayMs)} ms ${timingDelayMs > 0 ? "later" : "earlier"}`;
 }
-function setTiming(value) {
+function setTiming(value, persist = true) {
+  if (persist) timingRevision++;
   timingDelayMs = normalizeDelay(value);
   try {
     localStorage.setItem("backseatTimingDelayMs", String(timingDelayMs));
   } catch {}
+  if (persist) {
+    window.backseatTiming?.set(timingDelayMs).catch(() => {});
+    timingPort?.postMessage(String(timingDelayMs));
+  }
   renderTiming();
   // Apply a nudge immediately, even when smaller than the automatic deadband.
   if (state && media) {
@@ -573,4 +580,22 @@ const display = setupDisplayControls({
   sessionActive: () => connected && media && playbackAuthorized && !v.ended,
   log,
 });
+window.backseatTiming?.get().then((value) => {
+  if (timingRevision === 0 && Number.isFinite(value)) setTiming(value, false);
+}).catch(() => {});
+window.addEventListener("message", (event) => {
+  if (event.data !== "backseat-timing" || event.ports.length !== 1) return;
+  timingPort?.close();
+  timingPort = event.ports[0];
+  timingPort.onmessage = ({ data }) => {
+    if (timingRevision === 0 && /^-?\d+$/.test(data)) setTiming(Number(data), false);
+    else if (timingRevision > 0) timingPort.postMessage(String(timingDelayMs));
+  };
+});
+const invitedCode = new URLSearchParams(location.search).get("room");
+if (/^\d{6}$/.test(invitedCode || "")) {
+  history.replaceState(null, "", location.pathname);
+  if (creds?.code !== invitedCode) creds = { code: invitedCode };
+  $("code").value = invitedCode;
+}
 if (creds) connect();

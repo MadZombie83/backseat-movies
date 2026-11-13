@@ -23,7 +23,7 @@ final class LocalRoom {
     private final LongSupplier clock;
     private final String movieName;
     private final long movieSize;
-    private String host;
+    private volatile String host;
     private long seq;
     private double position;
     private long at;
@@ -213,6 +213,8 @@ final class LocalRoom {
             peer.send(json("v", 1, "type", "error", "message", message));
         }
     }
+
+    String inviteCode() { return host == null ? null : code; }
 
     boolean canStream(String path) {
         for (Member player : members.values()) {

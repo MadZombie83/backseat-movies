@@ -12,3 +12,12 @@ export function parseHostAddress(input) {
   if (!privateAddress || port === 0 || port > 65535) return null;
   return new URL(`${match[1] || "http"}://${match[2]}${port === null ? "" : ":" + port}`).origin;
 }
+
+export function parseHostInvite(input) {
+  if (typeof input !== "string") return null;
+  const [address, query, extra] = input.trim().split("?");
+  const origin = parseHostAddress(address);
+  if (!origin || extra !== undefined || (query !== undefined && !/^room=\d{6}$/.test(query)))
+    return null;
+  return { origin, url: query ? `${origin}/?${query}` : origin };
+}

@@ -10,7 +10,7 @@ The room host and the device providing Wi-Fi are independent. A phone can provid
 
 The desktop preview runs a coordinator in the installed app. The source can stream an explicitly configured local file over authenticated byte ranges, with separate stream access for each connected player. Pairing, play/pause/seek, clock estimation, drift correction, calibration, and recovery have automated coverage. The earlier browser prototype was exercised on the Fire tablets. The current installer preview requires separate hardware validation.
 
-The Android host preview can serve a selected local movie and run one room in the APK. It uses the existing WebView player and manual address/code pairing. Android compilation and JVM transport checks passed. Phone and tablet hosting still require hardware acceptance. The desktop preview selects its shared source at startup through configuration. Desktop in-app source selection, native Android playback, automatic discovery, SMB browsing, and authorized Plex downloads remain open.
+The Android host preview can serve a selected local movie and run one room in the APK. It uses the existing WebView player and manual address/code pairing. Android compilation and JVM transport checks passed. The user verified phone-hosted playback over the phone’s carrier hotspot. Fire-hosted playback and the app-created local-only hotspot still require hardware acceptance. The desktop preview selects its shared source at startup through configuration. Desktop in-app source selection, native Android playback, automatic discovery, SMB browsing, and authorized Plex downloads remain open. The Android host can show a room QR, with address and room code as fallbacks.
 
 ## Implementation order
 

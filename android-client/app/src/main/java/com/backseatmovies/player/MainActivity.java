@@ -1,6 +1,22 @@
 package com.backseatmovies.player;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.os.Build;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
+import android.widget.ScrollView;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.qrcode.QRCodeWriter;
 import android.content.ActivityNotFoundException;
 import android.content.res.ColorStateList;
 import android.content.Intent;
@@ -39,6 +55,8 @@ import android.os.SystemClock;
 public final class MainActivity extends Activity {
     private static final int FILE_PICKER_REQUEST = 101;
     private static final int HOST_PICKER_REQUEST = 102;
+    private static final int HOTSPOT_PERMISSION = 103;
+    private static final String TIMING_KEY = "screen-timing-ms";
     private static final String URL_KEY = "server-url";
     private static final String AWAKE_KEY = "keep-awake";
 
@@ -58,6 +76,15 @@ public final class MainActivity extends Activity {
     private Button connect;
     private String hostAddresses;
     private int hostGeneration;
+    private View setupPanel;
+    private Button setupToggle;
+    private Button inviteButton;
+    private Button hotspotButton;
+    private Button hotspotDetails;
+    private OfflineHotspot hotspot;
+    private WebMessagePort timingPort;
+    private int hostingPort;
+    private boolean setupVisible = true;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -73,18 +100,31 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
 
+        hotspot = new OfflineHotspot(this);
+        setupToggle = new Button(this);
+        setupToggle.setText("Hide connection controls");
+        content.addView(setupToggle);
+        setupToggle.setOnClickListener(v -> setSetupVisible(!setupVisible));
+        ScrollView setupScroll = new ScrollView(this);
+        setupPanel = setupScroll;
+        LinearLayout setup = new LinearLayout(this);
+        setup.setOrientation(LinearLayout.VERTICAL);
+        setupScroll.addView(setup);
+        content.addView(setupScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(230)));
+
         ImageView brandImage = new ImageView(this);
         brandImage.setImageResource(R.drawable.splash_logo);
         brandImage.setAdjustViewBounds(true);
         brandImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        content.addView(brandImage, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
+        setup.addView(brandImage, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
 
         TextView heading = new TextView(this);
         heading.setText("One Movie. Every Screen. Together.");
         heading.setTextSize(17);
         heading.setTextColor(getColor(R.color.brand_text_primary));
-        content.addView(heading);
+        setup.addView(heading);
 
         address = new EditText(this);
         address.setSingleLine(true);
@@ -92,22 +132,26 @@ public final class MainActivity extends Activity {
         address.setTextColor(getColor(R.color.brand_text_primary));
         address.setHintTextColor(getColor(R.color.brand_text_secondary));
         address.setText(getPreferences(MODE_PRIVATE).getString(URL_KEY, ""));
-        content.addView(address, new LinearLayout.LayoutParams(
+        setup.addView(address, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         connect = new Button(this);
         connect.setText("Connect to host");
         connect.setTextColor(getColor(R.color.brand_navy));
         connect.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
-        content.addView(connect);
+        setup.addView(connect);
         connect.setOnClickListener(v -> connectToServer(address.getText().toString().trim()));
 
         hostButton = new Button(this);
         hostButton.setText("Host local movie");
-        content.addView(hostButton);
+        setup.addView(hostButton);
         hostButton.setOnClickListener(v -> {
             if (localHost != null) {
                 stopHosting();
+                return;
+            }
+            if (hotspot.pending()) {
+                status.setText("Wait for offline Wi-Fi to finish starting.");
                 return;
             }
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -129,12 +173,29 @@ public final class MainActivity extends Activity {
             getPreferences(MODE_PRIVATE).edit().putBoolean(AWAKE_KEY, checked).apply();
             applyScreenAwake();
         });
-        content.addView(stayAwake);
+        setup.addView(stayAwake);
 
         status = new TextView(this);
         status.setText("Host a movie on this device or enter the address of another host.");
         status.setTextColor(getColor(R.color.brand_text_secondary));
-        content.addView(status);
+        setup.addView(status);
+
+        inviteButton = new Button(this);
+        inviteButton.setText("Show room QR");
+        inviteButton.setVisibility(View.GONE);
+        setup.addView(inviteButton);
+        inviteButton.setOnClickListener(v -> showInvite());
+
+        hotspotButton = new Button(this);
+        hotspotButton.setText("Start offline Wi-Fi");
+        setup.addView(hotspotButton);
+        hotspotButton.setOnClickListener(v -> toggleHotspot());
+
+        hotspotDetails = new Button(this);
+        hotspotDetails.setText("Show offline Wi-Fi password");
+        hotspotDetails.setVisibility(View.GONE);
+        setup.addView(hotspotDetails);
+        hotspotDetails.setOnClickListener(v -> showHotspotDetails());
 
         player = new WebView(this);
         player.setBackgroundColor(getColor(R.color.brand_navy));
@@ -161,8 +222,12 @@ public final class MainActivity extends Activity {
             }
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (!url.equals(connectedOrigin) && !url.equals(connectedOrigin + "/")) return;
+                if (connectedOrigin == null || !connectedOrigin.equals(originOf(url))) return;
+                connectTimingPreferences(view);
                 status.setText(localHost != null ? hostAddresses : "Host address: " + connectedOrigin);
+                if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                    setSetupVisible(false);
+                }
             }
         });
         player.setWebChromeClient(new WebChromeClient() {
@@ -204,6 +269,7 @@ public final class MainActivity extends Activity {
         content.addView(player, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         applyScreenAwake();
+        updateSetupForOrientation(getResources().getConfiguration());
 
         // Restore the address, not a video session: the browser must reselect its
         // local file after process death or reload, as in the existing web player.
@@ -221,7 +287,8 @@ public final class MainActivity extends Activity {
         connectedOrigin = origin;
         getPreferences(MODE_PRIVATE).edit().putString(URL_KEY, origin).apply();
         status.setText("Connecting to " + origin + "…");
-        player.loadUrl(origin);
+        String room = roomCodeFromInvite(url);
+        player.loadUrl(room == null ? origin : origin + "/?room=" + room);
     }
 
     private void startHosting(Uri uri) {
@@ -245,19 +312,6 @@ public final class MainActivity extends Activity {
                 loadAsset(assets, "sw.js", "text/javascript");
                 candidate = new LocalHost(movie, assets, SystemClock::elapsedRealtime);
                 int port = candidate.start("0.0.0.0");
-                StringBuilder addresses = new StringBuilder();
-                for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                    if (!network.isUp()) continue;
-                    for (InetAddress ip : Collections.list(network.getInetAddresses())) {
-                        if (LocalHost.isLan(ip) && !ip.isLoopbackAddress()) {
-                            if (addresses.length() > 0) addresses.append(" · ");
-                            addresses.append("http://").append(ip.getHostAddress()).append(':').append(port);
-                        }
-                    }
-                }
-                String message = addresses.length() == 0
-                        ? "No local address found. Connect Wi-Fi or turn on the hotspot before hosting."
-                        : "On other screens, open " + addresses + " and enter the room code.";
                 LocalHost started = candidate;
                 runOnUiThread(() -> {
                     if (generation != hostGeneration || isDestroyed() || isFinishing()) {
@@ -265,10 +319,15 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     localHost = started;
-                    hostAddresses = message;
+                    hostingPort = port;
+                    java.util.List<String> addresses = hostUrls();
+                    hostAddresses = addresses.isEmpty()
+                            ? "No local address found. Connect Wi-Fi or turn on the hotspot before hosting."
+                            : "Host address: " + String.join(" · ", addresses);
+                    inviteButton.setVisibility(View.VISIBLE);
                     hostButton.setText("Stop hosting");
                     hostButton.setEnabled(true);
-                    status.setText(message);
+                    status.setText(hostAddresses);
                     connectedOrigin = "http://127.0.0.1:" + port;
                     player.loadUrl(connectedOrigin);
                 });
@@ -298,12 +357,175 @@ public final class MainActivity extends Activity {
     private void stopHosting() {
         hostGeneration++;
         if (localHost != null) localHost.close();
+        if (timingPort != null) {
+            timingPort.close();
+            timingPort = null;
+        }
         localHost = null;
+        inviteButton.setVisibility(View.GONE);
         connectedOrigin = null;
         hostButton.setText("Host local movie");
         connect.setEnabled(true);
         player.loadUrl("about:blank");
         status.setText("Hosting stopped.");
+    }
+
+    private void setSetupVisible(boolean visible) {
+        setupVisible = visible;
+        setupPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
+        setupToggle.setText(visible ? "Hide connection controls" : "Show connection controls");
+    }
+
+    private void updateSetupForOrientation(Configuration configuration) {
+        boolean landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
+        setupPanel.getLayoutParams().height = dp(landscape ? 126 : 230);
+        setSetupVisible(!landscape || connectedOrigin == null);
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        updateSetupForOrientation(configuration);
+    }
+
+    private void connectTimingPreferences(WebView view) {
+        if (timingPort != null) timingPort.close();
+        WebMessagePort[] ports = view.createWebMessageChannel();
+        timingPort = ports[0];
+        timingPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort port, WebMessage message) {
+                if (port != timingPort) return;
+                try {
+                    int delay = Integer.parseInt(message.getData());
+                    if (delay >= -500 && delay <= 500 && delay % 5 == 0) {
+                        getPreferences(MODE_PRIVATE).edit().putInt(TIMING_KEY, delay).apply();
+                    }
+                } catch (NumberFormatException ignored) { }
+            }
+        });
+        view.postWebMessage(new WebMessage("backseat-timing", new WebMessagePort[]{ports[1]}),
+                Uri.parse(connectedOrigin));
+        if (getPreferences(MODE_PRIVATE).contains(TIMING_KEY)) {
+            timingPort.postMessage(new WebMessage(Integer.toString(
+                    getPreferences(MODE_PRIVATE).getInt(TIMING_KEY, 0))));
+        }
+    }
+
+    private static String roomCodeFromInvite(String address) {
+        try {
+            URI uri = new URI(address);
+            String query = uri.getRawQuery();
+            if (query != null && query.matches("room=[0-9]{6}")) return query.substring(5);
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private java.util.List<String> hostUrls() {
+        java.util.List<String> addresses = new java.util.ArrayList<>();
+        try {
+            for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!network.isUp()) continue;
+                for (InetAddress ip : Collections.list(network.getInetAddresses())) {
+                    if (LocalHost.isLan(ip) && !ip.isLoopbackAddress()) {
+                        addresses.add("http://" + ip.getHostAddress() + ":" + hostingPort);
+                    }
+                }
+            }
+        } catch (java.net.SocketException ignored) { }
+        return addresses;
+    }
+
+    private void showInvite() {
+        String code = localHost == null ? null : localHost.inviteCode();
+        if (code == null) {
+            status.setText("Start a parent session before sharing the room QR.");
+            return;
+        }
+        java.util.List<String> urls = hostUrls();
+        if (urls.isEmpty()) {
+            status.setText("Connect this device to a local network first.");
+        } else if (urls.size() == 1) {
+            showQr(urls.get(0) + "/?room=" + code);
+        } else {
+            new AlertDialog.Builder(this).setTitle("Choose the address your screens can reach")
+                    .setItems(urls.toArray(new String[0]), (dialog, choice) ->
+                            showQr(urls.get(choice) + "/?room=" + code)).show();
+        }
+    }
+
+    private void showQr(String invite) {
+        try {
+            var matrix = new QRCodeWriter().encode(invite, BarcodeFormat.QR_CODE, 320, 320);
+            int[] pixels = new int[320 * 320];
+            for (int y = 0; y < 320; y++) {
+                for (int x = 0; x < 320; x++) pixels[y * 320 + x] = matrix.get(x, y) ? Color.BLACK : Color.WHITE;
+            }
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(Bitmap.createBitmap(pixels, 320, 320, Bitmap.Config.ARGB_8888));
+            image.setAdjustViewBounds(true);
+            image.setMaxHeight(dp(225));
+            image.setContentDescription("Room QR code");
+            new AlertDialog.Builder(this).setTitle("Scan to join on the same Wi-Fi")
+                    .setMessage(invite).setView(image)
+                    .setNeutralButton("Copy link", (dialog, which) -> {
+                        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Backseat Movies", invite));
+                    }).setPositiveButton("Done", null).show();
+        } catch (com.google.zxing.WriterException failure) {
+            status.setText("Could not make a QR code. Use the host address and room code.");
+        }
+    }
+
+    private String hotspotPermission() {
+        return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.NEARBY_WIFI_DEVICES
+                : Manifest.permission.ACCESS_FINE_LOCATION;
+    }
+
+    private void toggleHotspot() {
+        if (localHost != null || !hostButton.isEnabled()) {
+            status.setText("Stop hosting before changing the network.");
+            return;
+        }
+        if (hotspot.active()) {
+            hotspot.close();
+            refreshHotspot("Offline Wi-Fi stopped.");
+        } else if (checkSelfPermission(hotspotPermission()) != PackageManager.PERMISSION_GRANTED) {
+            String[] permissions = Build.VERSION.SDK_INT >= 33
+                    ? new String[]{hotspotPermission()}
+                    : new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+            requestPermissions(permissions, HOTSPOT_PERMISSION);
+        } else {
+            startHotspot();
+        }
+    }
+
+    private void startHotspot() {
+        hotspotButton.setEnabled(false);
+        status.setText("Starting offline Wi-Fi…");
+        hotspot.start(message -> {
+            if (!isDestroyed()) refreshHotspot(message);
+        });
+    }
+
+    private void refreshHotspot(String message) {
+        status.setText(message);
+        hotspotButton.setEnabled(true);
+        hotspotButton.setText(hotspot.active() ? "Stop offline Wi-Fi" : "Start offline Wi-Fi");
+        hotspotDetails.setVisibility(hotspot.active() ? View.VISIBLE : View.GONE);
+        if (hotspot.active()) showHotspotDetails();
+    }
+
+    private void showHotspotDetails() {
+        new AlertDialog.Builder(this).setTitle("Join offline Wi-Fi")
+                .setMessage(hotspot.connectionDetails()
+                        + "\n\nConnect the other screens in Wi-Fi settings. Then host a movie.")
+                .setPositiveButton("Done", null).show();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != HOTSPOT_PERMISSION) return;
+        if (checkSelfPermission(hotspotPermission()) == PackageManager.PERMISSION_GRANTED) startHotspot();
+        else status.setText("Offline Wi-Fi needs permission. You can still use an existing network.");
     }
 
     private static String originOf(String input) {
@@ -387,6 +609,8 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         hostGeneration++;
         if (localHost != null) localHost.close();
+        if (timingPort != null) timingPort.close();
+        hotspot.close();
         hostWorker.shutdownNow();
         if (pendingFiles != null) {
             pendingFiles.onReceiveValue(null);

@@ -83,6 +83,8 @@ final class LocalHost implements AutoCloseable {
         loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
     }
 
+    String inviteCode() { return room.inviteCode(); }
+
     static boolean isLan(InetAddress address) {
         return address instanceof Inet4Address && (address.isLoopbackAddress()
                 || address.isSiteLocalAddress() || address.isLinkLocalAddress());
@@ -112,7 +114,7 @@ final class LocalHost implements AutoCloseable {
                 empty(context, HttpResponseStatus.METHOD_NOT_ALLOWED);
                 return;
             }
-            String path = request.uri();
+            String path = new QueryStringDecoder(request.uri()).path();
             boolean head = request.method().equals(HttpMethod.HEAD);
             if (room.canStream(path)) {
                 serveMovie(context, request.headers().get(HttpHeaderNames.RANGE), head);

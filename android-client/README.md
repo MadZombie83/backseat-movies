@@ -24,7 +24,7 @@ Android source compilation and JVM HTTP/WebSocket checks passed. The file picker
 
 ## Important limits
 
-- Pairing uses a private IPv4 address and a six-digit code. Automatic discovery, Wi-Fi Direct, background hosting, native Media3 playback, and in-room movie switching remain future work.
+- Pairing uses a room QR link or a private IPv4 address and a six-digit code. The host can start an offline Wi-Fi network where Android supports it. Automatic discovery, Wi-Fi Direct, background hosting, native Media3 playback, and in-room movie switching remain future work.
 - `android:usesCleartextTraffic=true` is a deliberate **temporary LAN HTTP exception** to reach the current coordinator. Only private IPv4 and `.local`/`.lan` companion hosts are accepted by the connection field; this is not strong authentication or transport encryption. A future signed release should prefer trustworthy TLS / a restricted network security configuration.
 - Android WebView is a distinct runtime from Amazon Silk; decoder behavior, file picker support, fullscreen and autoplay need actual tablet testing.
 - The display stays awake for the whole foreground Activity, not just when a video is playing. Use the native checkbox to opt out or lock the screen manually.
