@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Version 0.1.2-preview.3 | Git tag v0.1.2-preview.3
+Version 0.1.2-preview.4 | Git tag v0.1.2-preview.4
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-0.1.2-preview.3-source.zip from the GitHub
+Download Backseat-Movies-0.1.2-preview.4-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-0.1.2-preview.3-source.zip
-    cd Backseat-Movies-0.1.2-preview.3
+    unzip Backseat-Movies-0.1.2-preview.4-source.zip
+    cd Backseat-Movies-0.1.2-preview.4
 
 You can also build from the existing development checkout:
 
@@ -47,16 +47,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v0.1.2-preview.3/. Each run gets its own build folder.
+releases/v0.1.2-preview.4/. Each run gets its own build folder.
 
-    ls -lt releases/v0.1.2-preview.3/
-    find releases/v0.1.2-preview.3 -maxdepth 2 -type f -print
+    ls -lt releases/v0.1.2-preview.4/
+    find releases/v0.1.2-preview.4 -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-0.1.2-preview.3-Windows-x64-Setup.exe
-    Backseat-Movies-0.1.2-preview.3-Linux-x86_64.AppImage
-    Backseat-Movies-0.1.2-preview.3-Android.apk
+    Backseat-Movies-0.1.2-preview.4-Windows-x64-Setup.exe
+    Backseat-Movies-0.1.2-preview.4-Linux-x86_64.AppImage
+    Backseat-Movies-0.1.2-preview.4-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -76,6 +76,12 @@ Turn off cellular data and keep the host app visible.
 4. Prepare each screen. Tap Play together on the host. Check pause,
    seek, and rejoin. Repeat with one Fire hosting on the Galaxy hotspot.
 5. Tap Stop hosting to close the room.
+
+To join from the AppImage or Windows app, open Backseat Movies >
+Join another host (Ctrl+J). Enter the full address shown on the phone
+or tablet, including the port. Then enter the room code in the player
+and choose Join session. Use Backseat Movies > Return to this computer
+to switch back to the laptop's own host.
 
 This preview uses the existing WebView player and address/code pairing.
 Report the device, network, and the step that failed if you hit a problem.

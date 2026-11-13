@@ -1,12 +1,16 @@
 import { join as joinPath } from "node:path";
-import { app, BrowserWindow, clipboard, dialog, Menu } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
+import { parseHostAddress } from "./host-address.mjs";
 
 const PORT = Number(process.env.BACKSEAT_PORT || 8787);
 const LOOPBACK = `http://127.0.0.1:${PORT}`;
 let window;
 let coordinator;
+let joinWindow;
+let playerOrigin = LOOPBACK;
+let joining = false;
 
 function localAddresses() {
   const urls = new Set();
@@ -31,16 +35,91 @@ function openAddressDialog() {
     buttons: ["OK"],
   });
 }
-async function openApp() {
+async function startCoordinator() {
+  if (coordinator) return;
+  if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
+    throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
   const { server } = createApp({ sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE });
+  try {
+    await new Promise((resolve, reject) => {
+      const onError = (error) => reject(error);
+      server.once("error", onError);
+      server.listen(PORT, "0.0.0.0", () => {
+        server.off("error", onError);
+        resolve();
+      });
+    });
+  } catch (error) {
+    server.emit("close");
+    throw error;
+  }
   coordinator = server;
-  await new Promise((resolve, reject) => {
-    const onError = (error) => { server.off("listening", onListening); reject(error); };
-    const onListening = () => { server.off("error", onError); resolve(); };
-    server.once("error", onError);
-    server.once("listening", onListening);
-    server.listen(PORT, "0.0.0.0");
+}
+async function showLocalPlayer() {
+  await startCoordinator();
+  playerOrigin = LOOPBACK;
+  await window.loadURL(LOOPBACK);
+  window.setTitle("Backseat Movies");
+}
+function openJoinDialog() {
+  if (joinWindow && !joinWindow.isDestroyed()) {
+    joinWindow.focus();
+    return;
+  }
+  joinWindow = new BrowserWindow({
+    parent: window,
+    modal: true,
+    width: 500,
+    height: 280,
+    resizable: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: joinPath(app.getAppPath(), "join-preload.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   });
+  joinWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  joinWindow.webContents.on("will-navigate", (event) => event.preventDefault());
+  joinWindow.webContents.on("will-redirect", (event) => event.preventDefault());
+  joinWindow.on("closed", () => { joinWindow = undefined; });
+  void joinWindow.loadFile(joinPath(app.getAppPath(), "join.html"));
+}
+
+ipcMain.handle("backseat:join-host", async (event, address) => {
+  const prompt = joinWindow;
+  if (!prompt || event.sender !== prompt.webContents || event.senderFrame !== prompt.webContents.mainFrame)
+    return "Open Join another host from the Backseat Movies menu.";
+  const origin = parseHostAddress(address);
+  if (!origin) return "Enter a private IPv4 address, including the port shown on the host.";
+  if (joining) return "A connection is already in progress.";
+  joining = true;
+  const previous = playerOrigin;
+  playerOrigin = origin;
+  let timer;
+  try {
+    await Promise.race([
+      window.loadURL(origin),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Connection timed out")), 8000); }),
+    ]);
+    window.setTitle(`Backseat Movies · Connected to ${origin}`);
+    if (!prompt.isDestroyed()) prompt.close();
+    return "";
+  } catch {
+    if (window && !window.isDestroyed()) {
+      window.webContents.stop();
+      playerOrigin = previous;
+      if (previous !== LOOPBACK || coordinator) void window.loadURL(previous).catch(() => {});
+      else void window.loadFile(joinPath(app.getAppPath(), "splash.html")).catch(() => {});
+    }
+    return "Could not reach that host. Check the address and connect both devices to the same network.";
+  } finally {
+    clearTimeout(timer);
+    joining = false;
+  }
+});
+async function openApp() {
   window = new BrowserWindow({
     width: 1080,
     height: 820,
@@ -57,25 +136,31 @@ async function openApp() {
       webviewTag: false
     }
   });
-  // The renderer always loads the packaged local player; do not expose Node.
-  // This is not a general-purpose browser and cannot navigate to websites.
+  // Only the selected local host can supply the player. It has no IPC bridge.
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  window.webContents.on("will-navigate", (event, url) => {
+  const restrictNavigation = (event) => {
     try {
-      if (new URL(url).origin !== LOOPBACK) event.preventDefault();
+      if (new URL(event.url).origin !== playerOrigin) event.preventDefault();
     } catch { event.preventDefault(); }
-  });
-  // Show the locked branding briefly while the local player finishes opening.
+  };
+  window.webContents.on("will-frame-navigate", restrictNavigation);
+  window.webContents.on("will-redirect", restrictNavigation);
+  const session = window.webContents.session;
+  session.setPermissionRequestHandler((contents, permission, callback) =>
+    callback(contents === window?.webContents && permission === "fullscreen"));
+  session.setPermissionCheckHandler((contents, permission, origin) =>
+    contents === window?.webContents && permission === "fullscreen" && origin === playerOrigin);
   await window.loadFile(joinPath(app.getAppPath(), "splash.html"));
   window.show();
-  await new Promise(resolve => setTimeout(resolve, 450));
-  await window.loadURL(LOOPBACK);
   const urls = localAddresses();
-  if (urls.length) window.setTitle(`Backseat Movies · Tablets: ${urls[0]}`);
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: "Backseat Movies",
       submenu: [
+        { label: "Join another host…", accelerator: "CmdOrCtrl+J", click: openJoinDialog },
+        { label: "Return to this computer", click: () => void showLocalPlayer().catch((error) =>
+          dialog.showErrorBox("Could not open local host", error.message)) },
+        { type: "separator" },
         { label: "Show tablet connection address", click: openAddressDialog },
         { label: "Copy first tablet address", enabled: urls.length > 0,
           click: () => { if (urls.length) clipboard.writeText(localAddresses()[0] || urls[0]); } },
@@ -85,6 +170,16 @@ async function openApp() {
     },
     { label: "View", submenu: [ { role: "togglefullscreen" }, { role: "toggleDevTools" } ] }
   ]));
+  try {
+    await showLocalPlayer();
+  } catch (error) {
+    await dialog.showMessageBox(window, {
+      type: "warning",
+      message: "This computer could not start its local room host.",
+      detail: `${error.message}\nYou can still join another host from the Backseat Movies menu.`,
+    });
+    openJoinDialog();
+  }
 }
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -93,8 +188,6 @@ if (!app.requestSingleInstanceLock()) {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
   });
   app.whenReady().then(async () => {
-    if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
-      throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
     try {
       await openApp();
     } catch (error) {

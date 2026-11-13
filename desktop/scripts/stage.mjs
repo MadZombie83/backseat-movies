@@ -14,7 +14,9 @@ mkdirSync(output, { recursive: true });
 // Preserve source tree layout: src/server.mjs expects ../public assets.
 cpSync(join(repo, "src"), join(output, "src"), { recursive: true });
 cpSync(join(repo, "public"), join(output, "public"), { recursive: true });
-cpSync(join(desktop, "main.mjs"), join(output, "main.mjs"));
+for (const file of ["main.mjs", "host-address.mjs", "join.html", "join.js", "join-preload.cjs"]) {
+  cpSync(join(desktop, file), join(output, file));
+}
 cpSync(join(desktop, "assets"), join(output, "assets"), { recursive: true });
 cpSync(join(desktop, "splash.html"), join(output, "splash.html"));
 mkdirSync(join(output, "node_modules"), { recursive: true });

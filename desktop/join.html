@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'">
+<title>Join another host</title>
+<style>
+  body { background: #07142b; color: #eef6ff; font: 16px system-ui; margin: 24px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  label, input { display: block; }
+  input { box-sizing: border-box; width: 100%; margin: 8px 0 12px; }
+  input, button { font: inherit; padding: 8px; border-radius: 6px; }
+  button { background: #a9ff65; color: #07142b; border: 0; }
+  #status { margin: 12px 0 0; }
+</style>
+<h1>Join another host</h1>
+<form>
+  <label for="address">Address shown on the host device</label>
+  <input id="address" placeholder="http://192.168.1.50:8787" autocomplete="off" autofocus required>
+  <button type="submit">Connect</button>
+  <p id="status" role="status"></p>
+</form>
+<script src="join.js"></script>
+</html>
