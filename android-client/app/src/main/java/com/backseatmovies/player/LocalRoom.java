@@ -21,8 +21,14 @@ final class LocalRoom {
     private final String code = Integer.toString(100000 + RANDOM.nextInt(900000));
     private final Map<String, Member> members = new LinkedHashMap<>();
     private final LongSupplier clock;
-    private final String movieName;
-    private final long movieSize;
+    private String movieName;
+    private long movieSize;
+    private long mediaRevision;
+    private PlexMovie.Timeline timeline;
+    private final java.util.concurrent.Executor reporter;
+    private long reportAt;
+    private long reportSeq;
+    private double reportDuration;
     private volatile String host;
     private long seq;
     private double position;
@@ -32,10 +38,12 @@ final class LocalRoom {
     private boolean viewerPause;
     private String reason = "Prepare every screen";
 
-    LocalRoom(LongSupplier clock, String movieName, long movieSize) {
+    LocalRoom(LongSupplier clock, MovieSource source, java.util.concurrent.Executor reporter) {
         this.clock = clock;
-        this.movieName = movieName;
-        this.movieSize = movieSize;
+        movieName = source.name();
+        movieSize = source.size();
+        this.reporter = reporter;
+        timeline = source instanceof PlexMovie plex ? plex.timeline() : null;
         at = clock.getAsLong();
     }
 
@@ -47,6 +55,7 @@ final class LocalRoom {
         String streamToken;
         double duration;
         boolean ready;
+        boolean movieUpdates;
         long left;
         Long drift;
 
@@ -88,6 +97,8 @@ final class LocalRoom {
                     if ("hello".equals(type)) join(message, now);
                     else error("Pair first");
                 } else {
+                    if (("ready".equals(type) || "buffer".equals(type) || "command".equals(type) || "telemetry".equals(type))
+                            && finiteOrZero(message, "mediaRevision") != mediaRevision) return;
                     switch (type) {
                         case "ready":
                             JSONObject media = message.optJSONObject("media");
@@ -172,6 +183,11 @@ final class LocalRoom {
                 error("Session not found. Check address and code.");
                 return;
             }
+            boolean supportsUpdates = Boolean.TRUE.equals(message.opt("movieUpdates"));
+            if (mediaRevision > 0 && !supportsUpdates) {
+                error("Update Backseat Movies to join this room.");
+                return;
+            }
             String resumeToken = message.optString("token", "");
             for (Member candidate : members.values()) {
                 if (candidate.token.equals(resumeToken)) member = candidate;
@@ -191,6 +207,7 @@ final class LocalRoom {
                 members.put(member.id, member);
                 if (create) host = member.id;
             }
+            member.movieUpdates = supportsUpdates;
             Peer previous = member.peer;
             member.peer = peer;
             if (previous != null) previous.close();
@@ -198,8 +215,7 @@ final class LocalRoom {
             member.streamToken = token(24);
             pause("A screen joined; prepare it, then the host presses Play", now);
             peer.send(json("v", 1, "type", "welcome", "id", member.id, "token", member.token, "code", code,
-                    "sharedMovie", json("name", movieName, "size", movieSize,
-                    "url", "/stream/" + code + "/" + member.streamToken)));
+                    "mediaRevision", mediaRevision, "sharedMovie", sharedMovie(member)));
             broadcast();
         }
 
@@ -265,7 +281,38 @@ final class LocalRoom {
         }
     }
 
+    void replaceMovie(MovieSource source) throws java.io.IOException {
+        if (ended || host == null || members.get(host).peer == null)
+            throw new java.io.IOException("The host room changed. Open the movie picker again.");
+        for (Member player : members.values()) {
+            if (!player.movieUpdates)
+                throw new java.io.IOException("Update older viewers before changing movies.");
+        }
+        reportPlayback(true);
+        timeline = source instanceof PlexMovie plex ? plex.timeline() : null;
+        movieName = source.name();
+        movieSize = source.size();
+        mediaRevision++;
+        playing = false;
+        position = 0;
+        pause("New movie. Prepare this screen.", clock.getAsLong());
+        for (Member player : members.values()) {
+            player.ready = false;
+            player.duration = 0;
+            player.drift = null;
+            player.streamToken = player.peer == null ? null : token(24);
+            if (player.peer != null) player.peer.send(json("v", 1, "type", "movie-changed",
+                    "mediaRevision", mediaRevision, "sharedMovie", sharedMovie(player)));
+        }
+        broadcast();
+    }
+
+    private JSONObject sharedMovie(Member player) {
+        return json("name", movieName, "size", movieSize, "url", "/stream/" + code + "/" + player.streamToken);
+    }
+
     void end() {
+        reportPlayback(true);
         ended = true;
         for (Member player : members.values()) {
             if (player.peer != null) player.peer.send(json("v", 1, "type", "room-ended"));
@@ -303,6 +350,23 @@ final class LocalRoom {
         reason = message;
     }
 
+    private void reportPlayback(boolean stopped) {
+        if (timeline == null) return;
+        long current = clock.getAsLong();
+        if ((reportDuration == 0 && (stopped || !playing)) || (!stopped && playing && current < at)) return;
+        if (!stopped && reportDuration > 0 && reportSeq == seq && current - reportAt < 10000) return;
+        Member owner = members.get(host);
+        double duration = owner != null && owner.duration > 0 ? owner.duration : reportDuration;
+        if (duration == 0) return;
+        String mode = stopped ? "stopped" : playing ? "playing" : "paused";
+        long time = Math.round(Math.min(duration, position + (playing ? Math.max(0, current - at) / 1000.0 : 0)) * 1000);
+        reportSeq = seq;
+        reportAt = current;
+        reportDuration = stopped ? 0 : duration;
+        PlexMovie.Timeline target = timeline;
+        reporter.execute(() -> target.report(mode, time, Math.round(duration * 1000)));
+    }
+
     private void broadcast() {
         JSONArray roster = new JSONArray();
         for (Member player : members.values()) {
@@ -313,6 +377,7 @@ final class LocalRoom {
                 "state", json("seq", seq, "position", position, "at", at, "playing", playing, "reason", reason),
                 "players", roster);
         for (Member player : members.values()) if (player.peer != null) player.peer.send(message);
+        reportPlayback(false);
     }
 
     private static double finiteOrZero(JSONObject object, String key) {

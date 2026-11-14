@@ -25,10 +25,44 @@ export function createCoordinator({
     viewerPause: r.viewerPause,
     code: r.code,
   });
+  function reportPlayback(room, stopped = false) {
+    if (!room.movie?.reportTimeline) return;
+    const current = now();
+    const mode = stopped
+      ? "stopped"
+      : room.state.playing
+        ? "playing"
+        : "paused";
+    const previous = room.playbackReport;
+    if (
+      (!previous && mode !== "playing") ||
+      (mode === "playing" && current < room.state.at)
+    )
+      return;
+    if (
+      !stopped &&
+      previous?.seq === room.state.seq &&
+      current - previous.at < 10000
+    )
+      return;
+    const duration =
+      room.members.get(room.host)?.media?.duration ?? previous?.duration;
+    if (!duration) return;
+    room.playbackReport = stopped
+      ? null
+      : { seq: room.state.seq, at: current, duration };
+    void room.movie.reportTimeline(
+      mode,
+      Math.round(Math.min(duration, targetTime(room.state, current)) * 1000),
+      Math.round(duration * 1000),
+    );
+  }
   const broadcast = (r) => {
     for (const m of r.members.values()) send(m.peer, snapshot(r));
+    reportPlayback(r);
   };
   function endRoom(room) {
+    reportPlayback(room, true);
     rooms.delete(room.code);
     for (const member of room.members.values()) {
       const peer = member.peer;
@@ -47,6 +81,48 @@ export function createCoordinator({
       reason,
     };
   };
+  function movieForMember(room, member) {
+    return {
+      name: room.movie.name,
+      size: room.movie.size,
+      url: `/stream/${room.code}/${member.streamToken}`,
+    };
+  }
+
+  function replaceMovie(credentials, movie) {
+    const room = rooms.get(credentials?.code);
+    const host = room?.members.get(room.host);
+    if (!host?.peer || host.token !== credentials.token)
+      throw new Error("The host room changed. Open the movie picker again.");
+    if ([...room.members.values()].some((member) => !member.movieUpdates))
+      throw new Error(
+        "Update older viewers or remove their disconnected screens before changing movies.",
+      );
+    reportPlayback(room, true);
+    room.movie = movie;
+    room.mediaRevision++;
+    room.touched = now();
+    room.state = {
+      seq: room.state.seq + 1,
+      position: 0,
+      at: now(),
+      playing: false,
+      reason: "New movie. Prepare this screen.",
+    };
+    for (const member of room.members.values()) {
+      member.ready = false;
+      member.media = null;
+      member.drift = null;
+      member.streamToken = member.peer ? randomBytes(24).toString("hex") : null;
+      send(member.peer, {
+        type: "movie-changed",
+        mediaRevision: room.mediaRevision,
+        sharedMovie: movieForMember(room, member),
+      });
+    }
+    broadcast(room);
+  }
+
   function connect(peer) {
     let room,
       member,
@@ -78,6 +154,7 @@ export function createCoordinator({
             room = {
               code,
               movie,
+              mediaRevision: 0,
               members: new Map(),
               host: null,
               viewerPause: false,
@@ -93,6 +170,8 @@ export function createCoordinator({
             rooms.set(code, room);
           } else room = rooms.get(m.code);
           if (!room) return fail("Session not found. Check address and code.");
+          if (room.mediaRevision > 0 && m.movieUpdates !== true)
+            return fail("Update Backseat Movies to join this room.");
           member = m.token
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
@@ -113,6 +192,7 @@ export function createCoordinator({
             room.members.set(member.id, member);
             if (!room.host) room.host = member.id;
           }
+          member.movieUpdates = m.movieUpdates === true;
           const previous = member.peer;
           member.peer = peer;
           previous?.close(1000, "Replaced by rejoin");
@@ -130,17 +210,17 @@ export function createCoordinator({
             id: member.id,
             token: member.token,
             code: room.code,
-            ...(room.movie && {
-              sharedMovie: {
-                name: room.movie.name,
-                size: room.movie.size,
-                url: `/stream/${room.code}/${member.streamToken}`,
-              },
-            }),
+            mediaRevision: room.mediaRevision,
+            ...(room.movie && { sharedMovie: movieForMember(room, member) }),
           });
           broadcast(room);
           return;
         }
+        if (
+          ["ready", "buffer", "command", "telemetry"].includes(m.type) &&
+          (m.mediaRevision ?? 0) !== room.mediaRevision
+        )
+          return;
         room.touched = now();
         if (m.type === "ready") {
           member.media = m.media;
@@ -271,5 +351,5 @@ export function createCoordinator({
     return null;
   }
 
-  return { connect, sweep, rooms, movieForStream, endRoom };
+  return { connect, sweep, rooms, movieForStream, endRoom, replaceMovie };
 }

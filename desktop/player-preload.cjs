@@ -3,9 +3,9 @@ const { contextBridge, ipcRenderer } = require("electron");
 if (process.isMainFrame) {
   if (location.hostname === "127.0.0.1") {
     contextBridge.exposeInMainWorld("backseatDesktop", {
-      hostMovie: () => ipcRenderer.invoke("backseat:host-movie"),
+      hostMovie: (room) => ipcRenderer.invoke("backseat:host-movie", room),
       joinHost: () => ipcRenderer.invoke("backseat:open-join"),
-      plex: () => ipcRenderer.invoke("backseat:open-plex"),
+      plex: (room) => ipcRenderer.invoke("backseat:open-plex", room),
       addresses: () => ipcRenderer.invoke("backseat:addresses"),
     });
   }

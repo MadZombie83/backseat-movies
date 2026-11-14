@@ -29,9 +29,11 @@ In the installed app, choose **Find hosts** under **Join another host** on deskt
 
 On Windows or Linux, open **Help → Backseat Movies Help**, or press **F1**. On Android and Fire OS, tap **Help** in the top toolbar. The installed apps include the guide and can open it offline. In a browser, the **Help** link opens a separate tab so it keeps the player page open.
 
-## Download from Plex
+## Stream or download from Plex
 
-On Windows, Linux, Android, and Fire OS, open **Plex**, sign in through your browser, and stream or download an authorized movie from a personal Plex Media Server library. Host the completed file from the saved list. Viewers join with the normal room code or link and can watch while the Plex server is unavailable. [Plex setup and offline test](docs/PLEX.md)
+On Windows, Linux, Android, and Fire OS, open **Plex** to stream or download an authorized movie from a personal Plex Media Server library. The app remembers your sign-in when secure storage is available. Live streams report one playback session for the room to your Plex server. Downloaded movies can be hosted offline. [Plex setup and dashboard check](docs/PLEX.md)
+
+Use **Change movie** on an installed host to switch the room’s movie. Viewers keep their room code and prepare the new movie on their screens.
 
 ## Run
 

@@ -7,7 +7,7 @@ import { openSharedMovie } from "./src/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { normalizeDelay } from "./public/sync.mjs";
 import { join as joinPath } from "node:path";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell, safeStorage } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
 import { parseHostInvite } from "./host-address.mjs";
@@ -19,12 +19,14 @@ let coordinator;
 let localRooms;
 let stopAdvertising;
 let endLocalRoom;
+let replaceLocalMovie;
 let joinWindow;
 let playerOrigin = LOOPBACK;
 let joining = false;
 let pendingMovie;
 let choosingMovie = false;
 let plexWindow;
+let plexToken;
 let helpWindow;
 
 function localAddresses() {
@@ -54,7 +56,7 @@ async function startCoordinator() {
   if (coordinator) return;
   if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
     throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
-  const { server, rooms, endRoom } = createApp({
+  const { server, rooms, endRoom, replaceMovie } = createApp({
     sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE,
     takeLaunchMovie(token) {
       if (pendingMovie?.token !== token) return null;
@@ -79,6 +81,7 @@ async function startCoordinator() {
   coordinator = server;
   localRooms = rooms;
   endLocalRoom = endRoom;
+  replaceLocalMovie = replaceMovie;
   stopAdvertising = advertiseHost(() => [...rooms.values()].some((room) => room.members.get(room.host)?.peer) ? PORT : null);
 }
 async function showLocalPlayer() {
@@ -162,7 +165,11 @@ ipcMain.handle("backseat:addresses", (event) =>
 ipcMain.handle("backseat:open-join", (event) => {
   if (isLocalPlayer(event)) openJoinDialog();
 });
-async function hostMovie(movie) {
+async function hostMovie(movie, room) {
+  if (room) {
+    replaceLocalMovie(room, movie);
+    return;
+  }
   const token = randomBytes(24).toString("hex");
   pendingMovie = { token, movie, expiresAt: Date.now() + 30000 };
   try {
@@ -172,7 +179,38 @@ async function hostMovie(movie) {
     throw error;
   }
 }
-ipcMain.handle("backseat:open-plex", (event) => {
+function plexCredentialPath() {
+  return joinPath(app.getPath("userData"), "plex-session");
+}
+
+function secureStorageAvailable() {
+  return safeStorage.isEncryptionAvailable() &&
+    (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text");
+}
+
+function readPlexToken() {
+  if (plexToken) return plexToken;
+  try {
+    if (secureStorageAvailable())
+      plexToken = safeStorage.decryptString(readFileSync(plexCredentialPath()));
+  } catch {
+    // A locked keyring or a credential from a different profile cannot be used.
+  }
+  return plexToken;
+}
+
+function savePlexToken(token) {
+  plexToken = token;
+  try {
+    if (!secureStorageAvailable()) return false;
+    writeFileSync(plexCredentialPath(), safeStorage.encryptString(token), { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+ipcMain.handle("backseat:open-plex", (event, room) => {
   if (!isLocalPlayer(event)) return;
   if (plexWindow && !plexWindow.isDestroyed()) return plexWindow.focus();
   const panel = new BrowserWindow({
@@ -200,9 +238,19 @@ ipcMain.handle("backseat:open-plex", (event) => {
       throw new Error("Open Plex from the Backseat Movies player.");
     if (action === "cancel") return transfer?.abort();
     if (transfer) throw new Error("Wait for the current download.");
+    if (action === "signed-in") return !!readPlexToken();
+    if (action === "sign-out") {
+      if (signIn) throw new Error("Wait for Plex sign-in to finish.");
+      await rm(plexCredentialPath(), { force: true });
+      plexToken = client = undefined;
+      plexServers = [];
+      return;
+    }
     if (action === "saved") return plexDownloads(folder);
     if (action === "cancel-sign-in") return signIn?.abort();
-    if (action === "sign-in") {
+    if (action === "sign-in" || action === "restore") {
+      const savedToken = action === "restore" ? readPlexToken() : undefined;
+      if (action === "restore" && !savedToken) return { servers: [] };
       if (signIn) throw new Error("Plex sign-in is already in progress.");
       client = undefined;
       plexServers = [];
@@ -210,10 +258,19 @@ ipcMain.handle("backseat:open-plex", (event) => {
       signIn = controller;
       try {
         const clientId = plexClientId(joinPath(app.getPath("userData"), "plex-client-id"), readFileSync, writeFileSync);
-        plexServers = await createPlexAuth(clientId)((url) => shell.openExternal(url), controller.signal);
-        return plexServers.map(({ title }, index) => ({ id: String(index), title }));
+        let remembered = true;
+        plexServers = await createPlexAuth(clientId)((url) => shell.openExternal(url), controller.signal, {
+          token: savedToken,
+          onToken: (token) => { remembered = savePlexToken(token); },
+        });
+        return { remembered, servers: plexServers.map(({ title }, index) => ({ id: String(index), title })) };
       } catch (error) {
         if (controller.signal.aborted) throw new Error("Plex sign-in cancelled.");
+        if (error.expired) {
+          await rm(plexCredentialPath(), { force: true });
+          plexToken = undefined;
+          throw error;
+        }
         if (error instanceof TypeError || error.name === "TimeoutError" || error.code)
           throw new Error("Could not complete Plex sign-in. Check internet access and try again.");
         throw error;
@@ -253,10 +310,10 @@ ipcMain.handle("backseat:open-plex", (event) => {
         }
       } else {
         try {
-          await hostMovie({ ...openSharedMovie(path), name: movie.title });
+          await hostMovie({ ...openSharedMovie(path), name: movie.title }, room);
           if (!panel.isDestroyed()) panel.close();
         } catch {
-          throw new Error("Could not host this downloaded movie.");
+          throw new Error(room ? "Could not change the room movie. Check that the room and viewers are current." : "Could not host this downloaded movie.");
         }
       }
       return;
@@ -269,7 +326,7 @@ ipcMain.handle("backseat:open-plex", (event) => {
       try {
         const movie = await client.streamMovie(data.movie, controller.signal);
         controller.signal.throwIfAborted();
-        await hostMovie(movie);
+        await hostMovie(movie, room);
         if (!panel.isDestroyed()) panel.close();
       } finally {
         transfer = undefined;
@@ -303,7 +360,7 @@ ipcMain.handle("backseat:open-plex", (event) => {
   });
   void panel.loadFile(joinPath(app.getAppPath(), "plex.html"));
 });
-ipcMain.handle("backseat:host-movie", async (event) => {
+ipcMain.handle("backseat:host-movie", async (event, room) => {
   if (!isLocalPlayer(event) || choosingMovie) return "";
   choosingMovie = true;
   try {
@@ -315,10 +372,10 @@ ipcMain.handle("backseat:host-movie", async (event) => {
     if (canceled || window.isDestroyed() || !isLocalPlayer(event)) return "";
     const movie = openSharedMovie(filePaths[0]);
     if (!movie) return "Choose a video file to host.";
-    await hostMovie(movie);
+    await hostMovie(movie, room);
     return "";
   } catch {
-    return "Could not host this movie. Choose a readable video saved on this computer.";
+    return room ? "Could not change the room movie. Check that the file, room, and viewers are current." : "Could not host this movie. Choose a readable video saved on this computer.";
   } finally {
     choosingMovie = false;
   }

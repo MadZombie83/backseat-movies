@@ -161,3 +161,90 @@ test("leaving removes viewers and ending the room revokes all invitations", () =
     /Session not found/,
   );
 });
+
+test("a host changes movies without losing seats and old source messages cannot affect playback", () => {
+  const first = { name: "First", size: 100 };
+  const second = { name: "Second", size: 100 };
+  const coordinator = createCoordinator({ now: () => 500, sharedMovie: first });
+  const host = screen(coordinator, { create: true, movieUpdates: true });
+  const credentials = host.latest("welcome");
+  const { code } = credentials;
+  const viewer = screen(coordinator, { code, movieUpdates: true });
+  const prior = viewer.latest("welcome");
+  const ready = {
+    type: "ready",
+    ready: true,
+    media: { size: 100, duration: 20 },
+  };
+  for (const device of [host, viewer]) device.send(ready);
+  host.send({ type: "command", action: "play", position: 5 });
+  assert.equal(viewer.latest("state").state.playing, true);
+  assert.throws(
+    () => coordinator.replaceMovie(prior, second),
+    /host room changed/,
+  );
+  coordinator.replaceMovie(credentials, second);
+  assert.equal(viewer.latest("state").state.playing, false);
+  assert.equal(viewer.latest("state").state.position, 0);
+  assert.equal(viewer.latest("state").code, code);
+  assert.deepEqual(
+    viewer.latest("state").players.map((player) => [player.id, player.ready]),
+    [
+      [credentials.id, false],
+      [prior.id, false],
+    ],
+  );
+  assert.equal(
+    coordinator.movieForStream(code, prior.sharedMovie.url.split("/").at(-1)),
+    null,
+  );
+  const changed = viewer.latest("movie-changed");
+  assert.equal(
+    coordinator.movieForStream(code, changed.sharedMovie.url.split("/").at(-1)),
+    second,
+  );
+  viewer.send(ready);
+  assert.equal(host.latest("state").players[1].ready, false);
+  for (const device of [host, viewer])
+    device.send({ ...ready, mediaRevision: changed.mediaRevision });
+  host.send({
+    type: "command",
+    action: "play",
+    position: 0,
+    mediaRevision: changed.mediaRevision,
+  });
+  viewer.send({ type: "buffer", mediaRevision: 0 });
+  assert.equal(viewer.latest("state").state.playing, true);
+});
+
+test("live Plex reporting follows the room timeline once despite multiple screens", () => {
+  let now = 500;
+  const reports = [];
+  const coordinator = createCoordinator({
+    now: () => now,
+    takeLaunchMovie: () => ({
+      name: "Plex movie",
+      size: 512,
+      reportTimeline: (...report) => reports.push(report),
+    }),
+  });
+  const host = screen(coordinator, { create: true, launch: "a".repeat(48) });
+  const { code } = host.latest("welcome");
+  const viewer = screen(coordinator, { code });
+  for (const player of [host, viewer])
+    player.send({ type: "ready", ready: true, media: { size: 512, duration: 60 } });
+  host.send({ type: "command", action: "play", position: 5 });
+  assert.deepEqual(reports, []);
+  now = 1300;
+  coordinator.sweep();
+  now = 11300;
+  coordinator.sweep();
+  host.send({ type: "command", action: "pause", position: 15 });
+  host.send({ type: "end-room" });
+  assert.deepEqual(reports, [
+    ["playing", 5000, 60000],
+    ["playing", 15000, 60000],
+    ["paused", 15000, 60000],
+    ["stopped", 15000, 60000],
+  ]);
+});

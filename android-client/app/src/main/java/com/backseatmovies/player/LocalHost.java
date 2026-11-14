@@ -42,7 +42,10 @@ final class LocalHost implements AutoCloseable {
     private final ChannelGroup clients = new DefaultChannelGroup(loop.next(), true);
     private final java.util.concurrent.ExecutorService streamWorker = new java.util.concurrent.ThreadPoolExecutor(
             8, 8, 0, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(24));
-    private final MovieSource movie;
+    private final java.util.concurrent.ExecutorService reporter = new java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(8),
+            new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
+    private MovieSource movie;
     private final Map<String, Asset> assets;
     private final LocalRoom room;
     private Channel listener;
@@ -50,7 +53,7 @@ final class LocalHost implements AutoCloseable {
     LocalHost(MovieSource movie, Map<String, Asset> assets, LongSupplier clock) {
         this.movie = movie;
         this.assets = assets;
-        room = new LocalRoom(clock, movie.name(), movie.size());
+        room = new LocalRoom(clock, movie, reporter);
     }
 
     int start(String bindAddress) throws IOException {
@@ -79,9 +82,18 @@ final class LocalHost implements AutoCloseable {
         return ((InetSocketAddress) listener.localAddress()).getPort();
     }
 
+    java.util.concurrent.Future<?> replaceMovie(MovieSource replacement) {
+        return loop.next().submit(() -> {
+            room.replaceMovie(replacement);
+            movie = replacement;
+            return null;
+        });
+    }
+
     @Override public void close() {
         if (listener == null) {
             streamWorker.shutdown();
+            reporter.shutdown();
             loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
             return;
         }
@@ -90,6 +102,7 @@ final class LocalHost implements AutoCloseable {
         active.eventLoop().execute(() -> {
             active.close();
             room.end();
+            reporter.shutdown();
             // Let queued room-ended WebSocket frames flush before closing sockets.
             active.eventLoop().schedule(() -> {
                 clients.close().addListener(future -> streamWorker.shutdown());

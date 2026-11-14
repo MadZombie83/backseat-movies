@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.13 | Git tag v1.0.13-preview
+Backseat Movies — Preview v1.0.14 | Git tag v1.0.14-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.13-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.14-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.13-source.zip
-    cd Backseat-Movies-1.0.13-preview
+    unzip Backseat-Movies-Preview-v1.0.14-source.zip
+    cd Backseat-Movies-1.0.14-preview
 
 You can also build from the existing development checkout:
 
@@ -50,16 +50,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.13-preview/. Each run gets its own build folder.
+releases/v1.0.14-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.13-preview/
-    find releases/v1.0.13-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.14-preview/
+    find releases/v1.0.14-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.13-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.13-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.13-preview-Android.apk
+    Backseat-Movies-1.0.14-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.14-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.14-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -131,12 +131,17 @@ Test the packages before distributing.
 
 5. TEST PLEX STREAMING AND DOWNLOADS
 
-Open Plex on the host and sign in with Plex in your browser. Return
-to Backseat Movies and choose your Plex server.
-Choose an authorized personal movie. Test Stream movie with Plex
-reachable and seek from the parent. Then test Download movie. Host it from the
-downloaded list. Stop access to the Plex server, keep your devices on
-the same Wi-Fi, and verify the viewers can still join, play, and seek.
+Open Plex on the host and sign in in your browser. Return to Backseat
+Movies, close the app, then reopen Plex to confirm it remembers you.
+Under Stream movie, play a personal movie with a second screen joined.
+Open Plex Dashboard > Now Playing and check for one Backseat Movies
+session. Pause, seek, resume, and end the room. Check that the dashboard
+follows playback. Use Sign out and verify that the saved movies remain.
+
+Test Download movie, then host it from the downloaded list without
+access to Plex. Keep your devices on the same Wi-Fi, and verify they
+can join, play, and seek. On the host, choose Change movie. Verify the
+same viewers stay in the room and can prepare the replacement movie.
 See docs/PLEX.md for setup and device acceptance.
 
 6. TEST A BROWSER VIEWER ON AN ANDROID HOST

@@ -76,17 +76,25 @@ final class PlexClient {
     }
 
     private HttpURLConnection request(String path, int offset, Transfer transfer, String range) throws IOException {
+        return request(path, offset, transfer, range, null);
+    }
+
+    private HttpURLConnection request(String path, int offset, Transfer transfer, String range, String session) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
         boolean download = transfer != null;
         connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(download ? 30000 : 15000);
+        connection.setConnectTimeout(session == null ? 15000 : 4000);
+        connection.setReadTimeout(session != null ? 4000 : download ? 30000 : 15000);
         connection.setRequestProperty("Accept", download || range != null ? "application/octet-stream" : "application/json");
         connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("X-Plex-Token", token);
         connection.setRequestProperty("X-Plex-Client-Identifier", clientId);
         connection.setRequestProperty("X-Plex-Product", "Backseat Movies");
         if (range != null) connection.setRequestProperty("Range", range);
+        if (session != null) {
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("X-Plex-Session-Identifier", session);
+        }
         if (offset >= 0) {
             connection.setRequestProperty("X-Plex-Container-Start", Integer.toString(offset));
             connection.setRequestProperty("X-Plex-Container-Size", Integer.toString(PAGE_SIZE));
@@ -199,12 +207,25 @@ final class PlexClient {
         try (InputStream probe = openRange(part, 0, 1)) {
             if (probe.read() == -1) throw new IOException("Plex returned an empty movie range.");
         }
+        String session = UUID.randomUUID().toString();
         return new PlexMovie(item.title(), part.size(), switch (part.format()) {
             case "mp4", "m4v" -> "video/mp4";
             case "webm" -> "video/webm";
             case "mov" -> "video/quicktime";
             default -> "video/x-matroska";
-        }, (start, length) -> openRange(part, start, length));
+        }, (start, length) -> openRange(part, start, length),
+                (state, time, duration) -> reportTimeline(item.id(), session, state, time, duration));
+    }
+
+    private void reportTimeline(String id, String session, String state, long time, long duration) {
+        String path = "/:/timeline?ratingKey=" + id + "&key=%2Flibrary%2Fmetadata%2F" + id
+                + "&identifier=com.plexapp.plugins.library&state=" + state + "&time=" + time + "&duration=" + duration;
+        try {
+            HttpURLConnection connection = request(path, -1, null, null, session);
+            connection.disconnect();
+        } catch (IOException ignored) {
+            // Dashboard reporting is independent of room playback.
+        }
     }
 
     private InputStream openRange(Part part, long start, long length) throws IOException {

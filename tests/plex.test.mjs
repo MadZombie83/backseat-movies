@@ -137,6 +137,7 @@ test("cancelling a Plex transfer discards partial bytes", async (t) => {
 
 test("a Plex stream serves authenticated room ranges without downloading a file", async (t) => {
   const { createApp } = await import("../src/server.mjs");
+  const timeline = [];
   const upstream = createPlexClient(
     "https://plex.example",
     "private-test-token",
@@ -160,6 +161,13 @@ test("a Plex stream serves authenticated room ranges without downloading a file"
           },
         });
       }
+      if (url.pathname === "/:/timeline") {
+        assert.equal(options.method, "POST");
+        assert.equal(options.headers["X-Plex-Token"], "private-test-token");
+        assert.equal(options.headers["X-Plex-Client-Identifier"], "fixture-client");
+        timeline.push([options.headers["X-Plex-Session-Identifier"], Object.fromEntries(url.searchParams)]);
+        return Response.json({});
+      }
       assert.equal(url.search, "");
       assert.equal(options.headers["X-Plex-Token"], "private-test-token");
       const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(options.headers.Range);
@@ -168,8 +176,22 @@ test("a Plex stream serves authenticated room ranges without downloading a file"
         headers: { "Content-Range": `bytes ${first}-${last}/10` },
       });
     },
+    "fixture-client",
   );
   const movie = await upstream.streamMovie("3", new AbortController().signal);
+  await movie.reportTimeline("playing", 1250, 30000);
+  await movie.reportTimeline("stopped", 2250, 30000);
+  assert.match(timeline[0][0], /^[a-f0-9-]{36}$/);
+  assert.equal(timeline[0][0], timeline[1][0]);
+  assert.deepEqual(timeline[0][1], {
+    ratingKey: "3",
+    key: "/library/metadata/3",
+    identifier: "com.plexapp.plugins.library",
+    state: "playing",
+    time: "1250",
+    duration: "30000",
+  });
+  assert.equal(timeline[1][1].state, "stopped");
   const { server, wss } = createApp({ takeLaunchMovie: () => movie });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => {

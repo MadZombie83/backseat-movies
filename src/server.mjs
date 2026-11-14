@@ -124,6 +124,7 @@ export function createApp({
     wss,
     rooms: coordinator.rooms,
     endRoom: coordinator.endRoom,
+    replaceMovie: coordinator.replaceMovie,
   };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

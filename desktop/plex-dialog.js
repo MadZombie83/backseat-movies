@@ -24,7 +24,7 @@ function update() {
   $("stream").disabled = $("download").disabled = busy || !$("movies").value;
   $("libraries").disabled = $("movies").disabled = busy;
   $("host").disabled = $("remove").disabled = busy || !$("saved").value;
-  $("signIn").disabled = $("servers").disabled = busy;
+  $("signOut").disabled = $("signIn").disabled = $("servers").disabled = busy;
 }
 async function run(task) {
   if (busy) return;
@@ -64,25 +64,45 @@ async function selectServer() {
   await movies(0);
 }
 $("servers").onchange = () => void run(selectServer);
-$("signIn").onclick = () =>
-  void run(async () => {
-    $("library").hidden = $("serverPicker").hidden = true;
-    $("cancelSignIn").hidden = false;
+async function accountControls() {
+  const signedIn = await plex.request("signed-in");
+  $("signIn").hidden = signedIn;
+  $("signOut").hidden = !signedIn;
+  return signedIn;
+}
+async function openLibraries(action) {
+  $("library").hidden = $("serverPicker").hidden = true;
+  $("cancelSignIn").hidden = action !== "sign-in";
+  message(
+    action === "sign-in"
+      ? "Finish signing in in your browser, then return to Backseat Movies."
+      : "Loading your Plex servers…",
+  );
+  let result;
+  try {
+    result = await plex.request(action);
+  } finally {
+    $("cancelSignIn").hidden = true;
+    await accountControls();
+  }
+  if (!result.servers.length)
+    return message("No Plex Media Servers are available to this account.");
+  choices("servers", result.servers);
+  $("serverPicker").hidden = false;
+  message("");
+  await selectServer();
+  if (result.remembered === false)
     message(
-      "Finish signing in in your browser, then return to Backseat Movies.",
+      "Signed in for this run. Secure storage is unavailable on this computer.",
     );
-    let servers;
-    try {
-      servers = await plex.request("sign-in");
-    } finally {
-      $("cancelSignIn").hidden = true;
-    }
-    if (!servers.length)
-      return message("No Plex Media Servers are available to this account.");
-    choices("servers", servers);
-    $("serverPicker").hidden = false;
-    message("");
-    await selectServer();
+}
+$("signIn").onclick = () => void run(() => openLibraries("sign-in"));
+$("signOut").onclick = () =>
+  void run(async () => {
+    await plex.request("sign-out");
+    $("library").hidden = $("serverPicker").hidden = true;
+    await accountControls();
+    message("Signed out of Plex.");
   });
 $("cancelSignIn").onclick = () =>
   void plex.request("cancel-sign-in").catch(() => {});
@@ -139,4 +159,7 @@ plex.progress((received, total) => {
     `${Math.floor(received / 1048576)} of ${Math.ceil(total / 1048576)} MB`,
   );
 });
-void run(savedMovies);
+void run(async () => {
+  await savedMovies();
+  if (await accountControls()) await openLibraries("restore");
+});

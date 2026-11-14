@@ -75,3 +75,19 @@ test("cancelled Plex sign-in does not continue polling", async () => {
     { name: "AbortError" },
   );
 });
+
+test("saved Plex sign-in restores servers without opening a browser and detects expiry", async () => {
+  let expired = false;
+  const auth = createPlexAuth(clientId, async (input, { headers }) => {
+    assert.equal(new URL(input).pathname, "/api/v2/resources");
+    assert.equal(headers["X-Plex-Token"], "saved-token");
+    return expired ? new Response(null, { status: 401 }) : Response.json([]);
+  });
+  const restore = () =>
+    auth(() => assert.fail("Unexpected Plex approval"), new AbortController().signal, {
+      token: "saved-token",
+    });
+  assert.deepEqual(await restore(), []);
+  expired = true;
+  await assert.rejects(restore(), { expired: true });
+});

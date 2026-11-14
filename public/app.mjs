@@ -22,6 +22,7 @@ let ws,
   id,
   host,
   seq = -1,
+  mediaRevision = 0,
   samples = [],
   offset = 0,
   connected = false,
@@ -62,7 +63,8 @@ const status = (t) => {
   log(t);
 };
 const send = (m) => {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
+  if (ws?.readyState === 1)
+    ws.send(JSON.stringify({ v: VERSION, mediaRevision, ...m }));
 };
 const ready = () => {
   updateMovieControls();
@@ -83,6 +85,7 @@ function clearRoom(message) {
   sessionStorage.removeItem("pair");
   id = host = state = undefined;
   seq = -1;
+  mediaRevision = 0;
   peers = [];
   viewerPause = prepared = playbackAuthorized = autoplayBlocked = false;
   v.pause();
@@ -104,6 +107,7 @@ function connect(create = false, launch) {
   $("setupPanel").open = true;
   peers = [];
   seq = -1;
+  mediaRevision = 0;
   state = undefined;
   samples = [];
   offset = 0;
@@ -123,6 +127,7 @@ function connect(create = false, launch) {
     lastPong = performance.now();
     send({
       type: "hello",
+      movieUpdates: true,
       create,
       launch,
       code: creds?.code || $("code").value,
@@ -147,6 +152,7 @@ function connect(create = false, launch) {
       creds = { code: m.code, token: m.token };
       save();
       connected = true;
+      mediaRevision = m.mediaRevision ?? 0;
       setSharedMovie(m.sharedMovie);
       display.refresh();
       $("code").value = m.code;
@@ -165,6 +171,18 @@ function connect(create = false, launch) {
           .catch(() => {});
       }
       status("Room connected.");
+    }
+    if (m.type === "movie-changed" && m.mediaRevision > mediaRevision) {
+      mediaRevision = m.mediaRevision;
+      clearTimeout(playTimer);
+      clearTimeout(bufferTimer);
+      prepared = playbackAuthorized = autoplayBlocked = false;
+      v.pause();
+      v.playbackRate = 1;
+      setSharedMovie(m.sharedMovie);
+      $("setupPanel").open = true;
+      updateMovieControls();
+      display.refresh();
     }
     if (m.type === "error") {
       status(m.message);
@@ -447,8 +465,12 @@ function updateMovieControls() {
     !!sharedMovie || desktopHost || nativeRoom || tvViewer;
   $("create").hidden = connected || desktopHost || nativeRoom || tvViewer;
   $("joinForm").hidden = connected || desktopJoin;
-  $("hostMovie").hidden = !desktopHost;
-  $("hostMovie").textContent = connected ? "Host a new movie" : "Host a movie";
+  $("hostMovie").hidden =
+    !desktopHost &&
+    !(nativeRoom && parent && location.hostname === "127.0.0.1");
+  $("hostMovie").textContent = canControlMovie()
+    ? "Change movie"
+    : "Host a movie";
   $("remoteHost").hidden = connected || !desktopJoin;
   $("emptyRoster").hidden = connected;
   $("players").hidden = !connected;
@@ -819,15 +841,27 @@ if (window.backseatTiming) document.querySelector(".help-link").hidden = true;
 if (desktop?.plex) {
   $("plexSource").hidden = false;
   $("plexSource").onclick = () =>
-    desktop.plex().catch(() => status("Could not open Plex."));
+    desktop
+      .plex(canControlMovie() ? creds : undefined)
+      .catch(() => status("Could not open Plex."));
 }
 const desktopHost = !!desktop?.hostMovie;
 const desktopJoin = !!desktop?.joinHost;
+if (
+  document.body.dataset.roomHost === "native" &&
+  location.hostname === "127.0.0.1"
+) {
+  $("hostMovie").onclick = () => {
+    if (canControlMovie()) location.assign("/change-movie");
+  };
+}
 if (desktopHost) {
   $("hostMovie").onclick = async () => {
     $("hostMovie").disabled = true;
     try {
-      const error = await desktop.hostMovie();
+      const error = await desktop.hostMovie(
+        canControlMovie() ? creds : undefined,
+      );
       if (error) status(error);
     } catch {
       status("Could not open the movie picker.");

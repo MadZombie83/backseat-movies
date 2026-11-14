@@ -166,24 +166,9 @@ public final class MainActivity extends Activity {
         hostButton = new Button(this);
         hostButton.setText("Host local movie");
         setup.addView(hostButton, setup.indexOfChild(findHosts));
-        hostButton.setOnClickListener(v -> {
-            if (localHost != null) {
-                stopHosting();
-                return;
-            }
-            if (hotspot.pending() || direct.pending()) {
-                status.setText("Wait for the network to finish starting.");
-                return;
-            }
-            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            picker.setType("video/*");
-            picker.addCategory(Intent.CATEGORY_OPENABLE);
-            picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
-            try {
-                startActivityForResult(picker, HOST_PICKER_REQUEST);
-            } catch (ActivityNotFoundException error) {
-                status.setText("No system movie picker is available.");
-            }
+        hostButton.setOnClickListener(view -> {
+            if (localHost == null) pickMovie();
+            else stopHosting();
         });
 
         plexButton = new Button(this);
@@ -271,6 +256,11 @@ public final class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String requestedOrigin = originOf(request.getUrl().toString());
+                if (request.isForMainFrame() && localHost != null && connectedOrigin != null
+                        && connectedOrigin.equals(requestedOrigin) && "/change-movie".equals(request.getUrl().getPath())) {
+                    pickMovie();
+                    return true;
+                }
                 if (request.isForMainFrame() && localHost != null && connectedOrigin != null
                         && connectedOrigin.equals(requestedOrigin) && "/stop-hosting".equals(request.getUrl().getPath())) {
                     stopHosting();
@@ -398,8 +388,25 @@ public final class MainActivity extends Activity {
         MovieSource open() throws IOException;
     }
 
+    private void pickMovie() {
+        if (!hostButton.isEnabled() || hotspot.pending() || direct.pending()) {
+            status.setText("Wait for the network or movie to finish loading.");
+            return;
+        }
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.setType("video/*");
+        picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try {
+            startActivityForResult(picker, HOST_PICKER_REQUEST);
+        } catch (ActivityNotFoundException error) {
+            status.setText("No system movie picker is available.");
+        }
+    }
+
     private void startHosting(OpenMovie source, File download) {
         int generation = ++hostGeneration;
+        LocalHost existing = localHost;
         hostButton.setEnabled(false);
         plexButton.setEnabled(false);
         connect.setEnabled(false);
@@ -408,6 +415,17 @@ public final class MainActivity extends Activity {
             LocalHost candidate = null;
             try {
                 MovieSource movie = source.open();
+                if (existing != null) {
+                    existing.replaceMovie(movie).get();
+                    runOnUiThread(() -> {
+                        if (generation != hostGeneration || isDestroyed()) return;
+                        hostedDownload = download;
+                        hostButton.setEnabled(true);
+                        plexButton.setEnabled(true);
+                        status.setText(hostAddresses);
+                    });
+                    return;
+                }
                 Map<String, LocalHost.Asset> assets = new LinkedHashMap<>();
                 loadAsset(assets, "index.html", "text/html; charset=utf-8");
                 loadAsset(assets, "help.html", "text/html; charset=utf-8");
@@ -458,7 +476,12 @@ public final class MainActivity extends Activity {
                     hostButton.setEnabled(true);
                     plexButton.setEnabled(true);
                     connect.setEnabled(localHost == null);
-                    status.setText("Could not host this movie. Check the network and choose a video saved on this device.");
+                    if (existing != null) {
+                        new AlertDialog.Builder(this).setMessage("Could not change the room movie. Check the source and update older viewers.")
+                                .setPositiveButton("OK", null).show();
+                    } else {
+                        status.setText("Could not host this movie. Check the network and choose a video saved on this device.");
+                    }
                 });
             }
         });
@@ -519,6 +542,8 @@ public final class MainActivity extends Activity {
         inviteButton.setVisibility(View.GONE);
         connectedOrigin = null;
         hostButton.setText("Host local movie");
+        hostButton.setEnabled(true);
+        plexButton.setEnabled(true);
         connect.setEnabled(true);
         player.loadUrl("about:blank");
         setSetupVisible(true);

@@ -46,7 +46,7 @@ final class PlexAuth {
                 android.os.SystemClock.elapsedRealtime() + 1000L * Math.min(300, pin.optInt("expiresIn", 300)));
     }
 
-    List<Server> awaitServers(Pin pin, PlexClient.Transfer attempt) throws Exception {
+    String awaitToken(Pin pin, PlexClient.Transfer attempt) throws Exception {
         while (android.os.SystemClock.elapsedRealtime() < pin.expires()) {
             attempt.check();
             Thread.sleep(1000);
@@ -55,10 +55,18 @@ final class PlexAuth {
             String token = state.isNull("authToken") ? "" : state.optString("authToken");
             if (!token.isEmpty()) {
                 attempt.check();
-                return servers((JSONArray) request(RESOURCES, "GET", token));
+                return token;
             }
         }
         throw new IOException("The Plex sign-in link expired. Try signing in again.");
+    }
+
+    static final class Expired extends IOException {
+        Expired() { super("Plex sign-in expired. Sign in again."); }
+    }
+
+    List<Server> servers(String token) throws Exception {
+        return servers((JSONArray) request(RESOURCES, "GET", token));
     }
 
     private List<Server> servers(JSONArray resources) {
@@ -103,6 +111,7 @@ final class PlexAuth {
             connection.setRequestProperty("X-Plex-Client-Identifier", clientId);
             if (token != null) connection.setRequestProperty("X-Plex-Token", token);
             int status = connection.getResponseCode();
+            if (token != null && (status == 401 || status == 498)) throw new Expired();
             if (status == 404 || status == 410)
                 throw new IOException("The Plex sign-in link expired. Try signing in again.");
             if (status < 200 || status >= 300) throw new IOException("Plex sign-in returned HTTP " + status + ".");

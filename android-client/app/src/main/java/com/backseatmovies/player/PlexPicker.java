@@ -17,6 +17,7 @@ import java.util.function.Consumer;
 
 final class PlexPicker implements AutoCloseable {
     private final Activity activity;
+    private final PlexCredentialStore credentials;
     private final File folder;
     private final Consumer<File> host;
     private final Consumer<File> remove;
@@ -28,6 +29,7 @@ final class PlexPicker implements AutoCloseable {
 
     PlexPicker(Activity activity, File folder, Consumer<File> host, Consumer<File> remove, Consumer<MovieSource> hostStream) {
         this.activity = activity;
+        credentials = new PlexCredentialStore(activity.getPreferences(Activity.MODE_PRIVATE));
         this.folder = folder;
         this.host = host;
         this.remove = remove;
@@ -47,7 +49,7 @@ final class PlexPicker implements AutoCloseable {
                 choices[index + 1] = files[index].getName().replaceFirst(" - [a-f0-9-]{36}\\.[a-z0-9]+$", "");
             }
         }
-        dialog = new AlertDialog.Builder(activity).setTitle("Plex movies")
+        AlertDialog.Builder menu = new AlertDialog.Builder(activity).setTitle("Plex movies")
                 .setItems(choices, (window, which) -> {
                     if (which == 0) connect();
                     else {
@@ -57,7 +59,12 @@ final class PlexPicker implements AutoCloseable {
                                 .setNeutralButton("Remove", (notice, action) -> confirmRemove(file))
                                 .setNegativeButton("Back", (notice, action) -> show()).show();
                     }
-                }).setNegativeButton("Close", null).show();
+                }).setNegativeButton("Close", null);
+        if (credentials.read() != null) menu.setNeutralButton("Sign out", (window, choice) -> {
+            credentials.clear();
+            show();
+        });
+        dialog = menu.show();
     }
 
     private void confirmRemove(File file) {
@@ -76,29 +83,45 @@ final class PlexPicker implements AutoCloseable {
         PlexAuth auth = new PlexAuth(clientId);
         PlexClient.Transfer attempt = new PlexClient.Transfer();
         signIn = attempt;
-        AlertDialog prompt = new AlertDialog.Builder(activity).setTitle("Sign in with Plex")
-                .setMessage("Opening Plex in your browser. Finish signing in, then return to Backseat Movies.")
+        String saved = credentials.read();
+        AlertDialog prompt = new AlertDialog.Builder(activity).setTitle(saved == null ? "Sign in with Plex" : "Plex")
+                .setMessage(saved == null ? "Opening Plex in your browser. Finish signing in, then return to Backseat Movies."
+                        : "Loading your Plex servers…")
                 .setNegativeButton("Cancel", (window, choice) -> attempt.cancel()).show();
         prompt.setOnCancelListener(window -> attempt.cancel());
         dialog = prompt;
         worker.execute(() -> {
             try {
-                PlexAuth.Pin pin = auth.start();
-                activity.runOnUiThread(() -> {
-                    if (!prompt.isShowing() || activity.isDestroyed()) return;
-                    try {
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW, pin.page()));
-                    } catch (android.content.ActivityNotFoundException error) {
-                        attempt.cancel();
-                        finish(prompt, "No browser could open Plex sign-in.");
-                    }
-                });
-                List<PlexAuth.Server> servers = auth.awaitServers(pin, attempt);
+                String token = saved;
+                if (token == null) {
+                    PlexAuth.Pin pin = auth.start();
+                    activity.runOnUiThread(() -> {
+                        if (!prompt.isShowing() || activity.isDestroyed()) return;
+                        try {
+                            activity.startActivity(new Intent(Intent.ACTION_VIEW, pin.page()));
+                        } catch (android.content.ActivityNotFoundException error) {
+                            attempt.cancel();
+                            finish(prompt, "No browser could open Plex sign-in.");
+                        }
+                    });
+                    token = auth.awaitToken(pin, attempt);
+                }
+                List<PlexAuth.Server> servers = auth.servers(token);
+                String approvedToken = token;
                 activity.runOnUiThread(() -> {
                     if (!prompt.isShowing() || activity.isDestroyed()) return;
                     prompt.dismiss();
                     signIn = null;
+                    if (saved == null && !credentials.save(approvedToken))
+                        android.widget.Toast.makeText(activity, "Secure storage is unavailable. Signed in for this run.",
+                                android.widget.Toast.LENGTH_LONG).show();
                     showServers(servers);
+                });
+            } catch (PlexAuth.Expired expired) {
+                activity.runOnUiThread(() -> {
+                    if (!prompt.isShowing() || activity.isDestroyed()) return;
+                    credentials.clear();
+                    finish(prompt, expired.getMessage());
                 });
             } catch (Exception error) {
                 if (!attempt.cancelled()) {

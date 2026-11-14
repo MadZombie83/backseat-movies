@@ -1,13 +1,13 @@
-# Download from Plex
+# Stream or download from Plex
 
-Windows, Linux, Android, and Fire OS can host a downloaded Plex movie.
+Windows, Linux, Android, and Fire OS can stream or download a movie from Plex.
 Browser viewers join through the usual room link or code. They use the
 host’s local stream and need no Plex account or token.
 
 1. Open **Plex** beside Movie on desktop, or **Plex** in the Android
    toolbar. Choose **Download from Plex** on Android.
-2. Choose **Sign in with Plex**, finish in your browser, and return to
-   Backseat Movies. Choose a Plex Media Server from your account.
+2. The first time, choose **Sign in with Plex**, finish in your browser,
+   and return to Backseat Movies. Choose a Plex Media Server from your account.
 3. Choose a personal movie library and an individual movie. Choose
    **Stream movie** for immediate room playback or **Download movie**
    for offline use. Start with a single-file H.264/AAC MP4. The app prefers that
@@ -16,14 +16,35 @@ host’s local stream and need no Plex account or token.
    Keep the host connected to Plex. For offline viewing, wait for the download to finish. Open the movie from the downloaded
    list and choose **Host movie**. Downloaded files are kept in the
    app’s storage and can be removed from the same list.
-5. Keep the devices on the same Wi-Fi, turn off internet access or stop
+5. To test a downloaded movie, keep the devices on the same Wi-Fi, turn off internet access or stop
    the Plex server, and join with the room link or code. Prepare each
-   screen and start playback on the parent. Test pause, seek, and rejoin.
+   screen and start playback on the host. Test pause, seek, and rejoin.
 
-Sign-in requires internet access to Plex. Plex handles your password in
-your browser. Backseat Movies keeps the returned access credentials in
-memory for the picker session. Saved movies remain available offline. The Plex server and account must authorize
-downloads. A refusal is shown in the picker. [Plex Downloads overview][downloads]
+## Stay signed in
+
+Sign-in requires internet access to Plex. Your browser handles your password.
+Backseat Movies saves the returned access credential with Windows secure
+storage, a Linux keyring, or Android Keystore. If secure storage is unavailable,
+the current app run can still use Plex. If access expires, sign in again.
+
+Choose **Sign out** in the Plex picker to clear this installation’s saved
+sign-in. An active stream can continue until you stop the room or change
+movies. Downloaded movies stay available in the saved list. The server
+and account must authorize downloads. [Plex Downloads overview][downloads]
+
+## Check the Plex dashboard
+
+1. From the host, choose **Stream movie**. Have another screen join.
+2. Prepare both screens and start the movie. In Plex Web, open your
+   server’s **Dashboard → Now Playing**. Look for one Backseat Movies
+   session for the room.
+3. Pause, resume, and seek. Check that the session position and playback
+   state follow the room. End the room or change movies to stop reporting
+   the old movie.
+
+The host sends Plex the room’s live playback state and progress. Playing a
+downloaded or local file works offline and sends no playback updates to Plex.
+[Plex Media Server timeline API](https://developer.plex.tv/pms/#tag/Timeline)
 
 The preview retrieves original single-file movies and checks the byte
 count before making the file available offline. Streaming forwards seekable movie ranges through the room host.

@@ -50,10 +50,11 @@ export function createPlexClient(
 
   async function request(
     path,
-    { signal, paging, headers, status = 200, download = false } = {},
+    { method = "GET", signal, paging, headers, status = 200, download = false } = {},
   ) {
     const response = await fetchRequest(new URL(path, server.origin), {
       redirect: "error",
+      method,
       signal,
       headers: {
         Accept: download ? "application/octet-stream" : "application/json",
@@ -186,11 +187,43 @@ export function createPlexClient(
       };
       const probe = await openRange(0, 0, AbortSignal.timeout(15000));
       await probe.cancel();
+      const session = randomUUID();
+      let queued;
+      let reporting = false;
+      async function reportTimeline(state, time, duration) {
+        queued = { state, time, duration };
+        if (reporting) return;
+        reporting = true;
+        while (queued) {
+          const update = queued;
+          queued = undefined;
+          const query = new URLSearchParams({
+            ratingKey: movieId,
+            key: `/library/metadata/${movieId}`,
+            identifier: "com.plexapp.plugins.library",
+            state: update.state,
+            time: String(update.time),
+            duration: String(update.duration),
+          });
+          try {
+            const response = await request("/:/timeline?" + query, {
+              method: "POST",
+              signal: AbortSignal.timeout(4000),
+              headers: { "X-Plex-Session-Identifier": session },
+            });
+            await response.body?.cancel();
+          } catch {
+            // Dashboard reporting is independent of room playback.
+          }
+        }
+        reporting = false;
+      }
       return {
         name: String(movie.title),
         size: expected,
         contentType,
         openRange,
+        reportTimeline,
       };
     },
     async download(movieId, folder, signal, progress) {
