@@ -1,3 +1,5 @@
+import { createPlexClient, plexDownloads } from "./plex.mjs";
+import { rm } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { openSharedMovie } from "./src/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -12,11 +14,13 @@ const PORT = Number(process.env.BACKSEAT_PORT || 8787);
 const LOOPBACK = `http://127.0.0.1:${PORT}`;
 let window;
 let coordinator;
+let localRooms;
 let joinWindow;
 let playerOrigin = LOOPBACK;
 let joining = false;
 let pendingMovie;
 let choosingMovie = false;
+let plexWindow;
 
 function localAddresses() {
   const urls = new Set();
@@ -45,7 +49,7 @@ async function startCoordinator() {
   if (coordinator) return;
   if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
     throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
-  const { server } = createApp({
+  const { server, rooms } = createApp({
     sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE,
     takeLaunchMovie(token) {
       if (pendingMovie?.token !== token) return null;
@@ -68,6 +72,7 @@ async function startCoordinator() {
     throw error;
   }
   coordinator = server;
+  localRooms = rooms;
 }
 async function showLocalPlayer() {
   await startCoordinator();
@@ -145,6 +150,102 @@ ipcMain.handle("backseat:addresses", (event) =>
 ipcMain.handle("backseat:open-join", (event) => {
   if (isLocalPlayer(event)) openJoinDialog();
 });
+async function hostMovie(movie) {
+  const token = randomBytes(24).toString("hex");
+  pendingMovie = { token, movie, expiresAt: Date.now() + 30000 };
+  try {
+    await window.loadURL(`${LOOPBACK}/?host=local#launch=${token}`);
+  } catch (error) {
+    if (pendingMovie?.token === token) pendingMovie = undefined;
+    throw error;
+  }
+}
+ipcMain.handle("backseat:open-plex", (event) => {
+  if (!isLocalPlayer(event)) return;
+  if (plexWindow && !plexWindow.isDestroyed()) return plexWindow.focus();
+  const panel = new BrowserWindow({
+    parent: window,
+    modal: true,
+    width: 620,
+    height: 700,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: joinPath(app.getAppPath(), "plex-preload.cjs"),
+      sandbox: true,
+      contextIsolation: true,
+    },
+  });
+  plexWindow = panel;
+  panel.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  panel.webContents.on("will-navigate", (navigation) => navigation.preventDefault());
+  let client;
+  let transfer;
+  const folder = joinPath(app.getPath("userData"), "plex-downloads");
+  const handler = async (request, action, data = {}) => {
+    if (request.sender !== panel.webContents || request.senderFrame !== panel.webContents.mainFrame)
+      throw new Error("Open Plex from the Backseat Movies player.");
+    if (action === "cancel") return transfer?.abort();
+    if (transfer) throw new Error("Wait for the current download.");
+    if (action === "saved") return plexDownloads(folder);
+    if (action === "connect") {
+      client = undefined;
+      const connection = createPlexClient(data.address, data.token);
+      const libraries = await connection.libraries();
+      client = connection;
+      return libraries;
+    }
+    if (action === "host" || action === "remove") {
+      const movie = (await plexDownloads(folder)).find((entry) => entry.id === data.movie);
+      if (!movie) throw new Error("Choose a downloaded movie.");
+      const path = joinPath(folder, movie.id);
+      if (action === "remove") {
+        if (pendingMovie?.movie.path === path ||
+            [...localRooms.values()].some((room) => room.movie?.path === path &&
+              [...room.members.values()].some((member) => member.peer)))
+          throw new Error("This movie is in use by a room.");
+        try {
+          await rm(path);
+        } catch {
+          throw new Error("Could not remove this download.");
+        }
+      } else {
+        try {
+          await hostMovie({ ...openSharedMovie(path), name: movie.title });
+          if (!panel.isDestroyed()) panel.close();
+        } catch {
+          throw new Error("Could not host this downloaded movie.");
+        }
+      }
+      return;
+    }
+    if (!client) throw new Error("Connect to Plex first.");
+    if (action === "movies") return client.movies(data.library, data.offset);
+    if (action === "download") {
+      const controller = new AbortController();
+      transfer = controller;
+      try {
+        await client.download(data.movie, folder, controller.signal, (received, total) => {
+          if (!panel.isDestroyed()) panel.webContents.send("backseat:plex-progress", received, total);
+        });
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error("Download cancelled.");
+        if (error.code || error instanceof TypeError) throw new Error("Could not finish the download. Check storage and the Plex connection.");
+        throw error;
+      } finally {
+        transfer = undefined;
+      }
+      return;
+    }
+    throw new Error("Unknown Plex action.");
+  };
+  ipcMain.handle("backseat:plex", handler);
+  panel.on("closed", () => {
+    transfer?.abort();
+    ipcMain.removeHandler("backseat:plex");
+    plexWindow = undefined;
+  });
+  void panel.loadFile(joinPath(app.getAppPath(), "plex.html"));
+});
 ipcMain.handle("backseat:host-movie", async (event) => {
   if (!isLocalPlayer(event) || choosingMovie) return "";
   choosingMovie = true;
@@ -157,14 +258,7 @@ ipcMain.handle("backseat:host-movie", async (event) => {
     if (canceled || window.isDestroyed() || !isLocalPlayer(event)) return "";
     const movie = openSharedMovie(filePaths[0]);
     if (!movie) return "Choose a video file to host.";
-    const token = randomBytes(24).toString("hex");
-    pendingMovie = { token, movie, expiresAt: Date.now() + 30000 };
-    try {
-      await window.loadURL(`${LOOPBACK}/?host=local#launch=${token}`);
-    } catch (error) {
-      if (pendingMovie?.token === token) pendingMovie = undefined;
-      throw error;
-    }
+    await hostMovie(movie);
     return "";
   } catch {
     return "Could not host this movie. Choose a readable video saved on this computer.";

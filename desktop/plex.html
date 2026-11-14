@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="public/style.css" />
+    <title>Plex movies</title>
+  </head>
+  <body>
+    <main>
+      <section>
+        <h2>Downloaded movies</h2>
+        <form id="offline">
+          <label
+            >Saved on this device
+            <select id="saved" required></select
+          ></label>
+          <button id="host">Host selected movie</button>
+          <button id="remove" type="button">Remove download</button>
+        </form>
+      </section>
+      <section>
+        <h2>Download from Plex</h2>
+        <form id="connect">
+          <label
+            >Server address
+            <input
+              id="server"
+              type="url"
+              placeholder="http://192.168.1.20:32400"
+              required
+          /></label>
+          <label
+            >Access token
+            <input id="token" type="password" autocomplete="off" required
+          /></label>
+          <button>Connect to Plex</button>
+        </form>
+        <div id="library" hidden>
+          <label
+            >Movie library
+            <select id="libraries"></select
+          ></label>
+          <label
+            >Movie
+            <select id="movies"></select
+          ></label>
+          <button id="previous" disabled>Previous page</button>
+          <button id="next" disabled>Next page</button>
+          <button id="download" disabled>Download movie</button>
+        </div>
+        <progress id="progress" max="1" hidden></progress>
+        <button id="cancel" hidden>Cancel download</button>
+        <p id="status" role="status"></p>
+      </section>
+    </main>
+    <script src="plex-dialog.js"></script>
+  </body>
+</html>

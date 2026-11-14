@@ -40,6 +40,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.InputStream;
+import java.io.File;
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.URI;
@@ -73,6 +75,9 @@ public final class MainActivity extends Activity {
     private final ExecutorService hostWorker = Executors.newSingleThreadExecutor();
     private LocalHost localHost;
     private Button hostButton;
+    private Button plexButton;
+    private PlexPicker plexPicker;
+    private File hostedDownload;
     private Button connect;
     private String hostAddresses;
     private int hostGeneration;
@@ -103,7 +108,7 @@ public final class MainActivity extends Activity {
 
         hotspot = new OfflineHotspot(this);
         setupToggle = new Button(this);
-        setupToggle.setText("Hide connection settings");
+        setupToggle.setText("Hide connections");
         LinearLayout shortcuts = new LinearLayout(this);
         shortcuts.setOrientation(LinearLayout.HORIZONTAL);
         content.addView(shortcuts);
@@ -169,6 +174,18 @@ public final class MainActivity extends Activity {
             }
         });
 
+        plexButton = new Button(this);
+        plexButton.setText("Plex");
+        shortcuts.addView(plexButton);
+        File downloads = new File(getFilesDir(), "plex-downloads");
+        plexPicker = new PlexPicker(this, downloads, file -> startHosting(() -> new DownloadedMovie(file), file),
+                file -> {
+                    String message = file.equals(hostedDownload) ? "Stop hosting before removing this movie."
+                            : file.delete() ? "Download removed." : "Could not remove this download.";
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                });
+        plexButton.setOnClickListener(view -> plexPicker.show());
+
         stayAwake = new CheckBox(this);
         stayAwake.setText("Keep screen awake while Backseat Movies is open");
         stayAwake.setTextColor(getColor(R.color.brand_text_primary));
@@ -185,7 +202,7 @@ public final class MainActivity extends Activity {
         setup.addView(status);
 
         inviteButton = new Button(this);
-        inviteButton.setText("Show room QR");
+        inviteButton.setText("Room QR");
         inviteButton.setVisibility(View.GONE);
         shortcuts.addView(inviteButton);
         inviteButton.setOnClickListener(v -> showInvite());
@@ -299,15 +316,20 @@ public final class MainActivity extends Activity {
         player.loadUrl(room == null ? origin : origin + "/?room=" + room);
     }
 
-    private void startHosting(Uri uri) {
+    private interface OpenMovie {
+        MovieSource open() throws IOException;
+    }
+
+    private void startHosting(OpenMovie source, File download) {
         int generation = ++hostGeneration;
         hostButton.setEnabled(false);
+        plexButton.setEnabled(false);
         connect.setEnabled(false);
         status.setText("Opening the selected movie…");
         hostWorker.execute(() -> {
             LocalHost candidate = null;
             try {
-                LocalMovie movie = new LocalMovie(getContentResolver(), uri);
+                MovieSource movie = source.open();
                 Map<String, LocalHost.Asset> assets = new LinkedHashMap<>();
                 loadAsset(assets, "index.html", "text/html; charset=utf-8");
                 loadAsset(assets, "style.css", "text/css");
@@ -327,7 +349,10 @@ public final class MainActivity extends Activity {
                         started.close();
                         return;
                     }
+                    if (localHost != null) localHost.close();
                     localHost = started;
+                    hostedDownload = download;
+                    plexButton.setEnabled(true);
                     hostingPort = port;
                     java.util.List<String> addresses = hostUrls();
                     hostAddresses = addresses.isEmpty()
@@ -345,7 +370,8 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation != hostGeneration || isDestroyed()) return;
                     hostButton.setEnabled(true);
-                    connect.setEnabled(true);
+                    plexButton.setEnabled(true);
+                    connect.setEnabled(localHost == null);
                     status.setText("Could not host this movie. Check the network and choose a video saved on this device.");
                 });
             }
@@ -371,6 +397,7 @@ public final class MainActivity extends Activity {
             timingPort = null;
         }
         localHost = null;
+        hostedDownload = null;
         inviteButton.setVisibility(View.GONE);
         connectedOrigin = null;
         hostButton.setText("Host local movie");
@@ -383,7 +410,7 @@ public final class MainActivity extends Activity {
     private void setSetupVisible(boolean visible) {
         setupVisible = visible;
         setupPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        setupToggle.setText(visible ? "Hide connection settings" : "Connection settings");
+        setupToggle.setText(visible ? "Hide connections" : "Connections");
     }
 
     private void updateSetupForOrientation(Configuration configuration) {
@@ -607,7 +634,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == HOST_PICKER_REQUEST && resultCode == RESULT_OK && data != null
                 && data.getData() != null) {
-            startHosting(data.getData());
+            Uri uri = data.getData();
+            startHosting(() -> new LocalMovie(getContentResolver(), uri), null);
         }
         if (requestCode == FILE_PICKER_REQUEST && pendingFiles != null) {
             pendingFiles.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
@@ -617,6 +645,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (plexPicker != null) plexPicker.close();
         hostGeneration++;
         if (localHost != null) localHost.close();
         if (timingPort != null) timingPort.close();

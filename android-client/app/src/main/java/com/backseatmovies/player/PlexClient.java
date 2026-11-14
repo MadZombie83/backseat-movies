@@ -1,0 +1,229 @@
+package com.backseatmovies.player;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.regex.Pattern;
+
+final class PlexClient {
+    static final int PAGE_SIZE = 50;
+    static final Pattern SAVED = Pattern.compile("[\\w .()-]{1,110} - [a-f0-9-]{36}\\.(mp4|m4v|mkv|mov|webm)");
+    record Item(String id, String title) {}
+    record Page(List<Item> movies, int nextOffset) {}
+
+    private final URI server;
+    private final String token;
+
+    PlexClient(String address, String token) throws IOException {
+        try {
+            server = URI.create(address);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Enter the Plex server address and port.");
+        }
+        String scheme = server.getScheme();
+        String host = server.getHost();
+        String path = server.getRawPath();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || host == null || server.getUserInfo() != null || server.getRawQuery() != null
+                || server.getRawFragment() != null || !(path.isEmpty() || "/".equals(path))
+                || server.getPort() > 65535 || server.getPort() == 0) {
+            throw new IOException("Enter only the Plex server address and port.");
+        }
+        if ("http".equalsIgnoreCase(scheme) && !local(host)) {
+            throw new IOException("Use HTTPS for Plex servers outside your private network.");
+        }
+        if (!token.matches("[!-~]{1,8192}")) throw new IOException("Enter your Plex access token.");
+        this.token = token;
+    }
+
+    private static boolean local(String host) {
+        if ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host)) return true;
+        if (!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) return false;
+        String[] parts = host.split("\\.");
+        int first = Integer.parseInt(parts[0]);
+        int second = Integer.parseInt(parts[1]);
+        return first == 10 || (first == 172 && second >= 16 && second <= 31)
+                || (first == 192 && second == 168);
+    }
+
+    static final class Transfer {
+        private volatile boolean cancelled;
+
+        void cancel() {
+            cancelled = true;
+        }
+
+        boolean cancelled() { return cancelled; }
+
+        void check() throws IOException {
+            if (cancelled) throw new IOException("Download cancelled.");
+        }
+    }
+
+    private HttpURLConnection request(String path, int offset, Transfer transfer) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
+        boolean download = transfer != null;
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(download ? 30000 : 15000);
+        connection.setRequestProperty("Accept", download ? "application/octet-stream" : "application/json");
+        connection.setRequestProperty("Accept-Encoding", "identity");
+        connection.setRequestProperty("X-Plex-Token", token);
+        connection.setRequestProperty("X-Plex-Product", "Backseat Movies");
+        if (offset >= 0) {
+            connection.setRequestProperty("X-Plex-Container-Start", Integer.toString(offset));
+            connection.setRequestProperty("X-Plex-Container-Size", Integer.toString(PAGE_SIZE));
+        }
+        try {
+            if (download) {
+                transfer.check();
+            }
+            int status = connection.getResponseCode();
+            if (status == 200) return connection;
+            if (status == 401 || status == 403) {
+                throw new IOException(download
+                        ? "Plex denied the download. Check your account’s download permission."
+                        : "Plex denied access. Check your token and library access.");
+            }
+            throw new IOException("Plex returned HTTP " + status + ".");
+        } catch (IOException error) {
+            connection.disconnect();
+            throw error;
+        }
+    }
+
+    private JSONObject container(String path, int offset) throws Exception {
+        HttpURLConnection connection = request(path, offset, null);
+        try (InputStream input = connection.getInputStream()) {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                if (data.size() + count > 8 * 1024 * 1024) throw new IOException("Plex metadata is too large.");
+                data.write(buffer, 0, count);
+            }
+            return new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8))
+                    .getJSONObject("MediaContainer");
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static JSONArray entries(JSONObject object, String key) {
+        JSONArray entries = object.optJSONArray(key);
+        return entries == null ? new JSONArray() : entries;
+    }
+
+    List<Item> libraries() throws Exception {
+        JSONArray entries = entries(container("/library/sections/all", -1), "Directory");
+        List<Item> libraries = new ArrayList<>();
+        for (int index = 0; index < entries.length(); index++) {
+            JSONObject entry = entries.getJSONObject(index);
+            String key = entry.optString("key");
+            if ("movie".equals(entry.optString("type")) && key.matches("[0-9]{1,20}")) {
+                libraries.add(new Item(key, entry.getString("title")));
+            }
+        }
+        return libraries;
+    }
+
+    Page movies(Item section, int offset) throws Exception {
+        JSONObject data = container("/library/sections/" + section.id() + "/all", offset);
+        JSONArray entries = entries(data, "Metadata");
+        List<Item> movies = new ArrayList<>();
+        for (int index = 0; index < entries.length(); index++) {
+            JSONObject entry = entries.getJSONObject(index);
+            String key = entry.optString("ratingKey");
+            int year = entry.optInt("year");
+            if ("movie".equals(entry.optString("type")) && key.matches("[0-9]{1,20}")) {
+                movies.add(new Item(key, entry.getString("title") + (year > 0 ? " (" + year + ")" : "")));
+            }
+        }
+        int total = data.optInt("totalSize", -1);
+        int next = offset + entries.length();
+        boolean more = entries.length() > 0 && (total >= 0 ? next < total : entries.length() >= PAGE_SIZE);
+        return new Page(movies, more ? next : -1);
+    }
+
+    File download(Item item, File directory, Transfer transfer, BiConsumer<Long, Long> progress) throws Exception {
+        transfer.check();
+        JSONArray movies = entries(container("/library/metadata/" + item.id(), -1), "Metadata");
+        JSONObject movie = movies.optJSONObject(0);
+        if (movie == null || !"movie".equals(movie.optString("type")) || !item.id().equals(movie.optString("ratingKey"))) {
+            throw new IOException("Plex could not find the selected movie.");
+        }
+        JSONArray versions = entries(movie, "Media");
+        JSONObject chosen = null;
+        String format = "";
+        for (int index = 0; index < versions.length(); index++) {
+            JSONObject media = versions.getJSONObject(index);
+            JSONArray parts = entries(media, "Part");
+            JSONObject part = parts.optJSONObject(0);
+            String extension = media.optString("container").toLowerCase(Locale.ROOT);
+            if (!extension.matches("mp4|m4v|mkv|mov|webm") || parts.length() != 1 || part == null
+                    || !part.optString("key").matches("/library/parts/\\d+/\\d+/[^/?#\\\\]+")) continue;
+            boolean preferred = extension.equals("mp4") && "h264".equals(media.optString("videoCodec"))
+                    && "aac".equals(media.optString("audioCodec"));
+            if (chosen == null || preferred) {
+                chosen = part;
+                format = extension;
+            }
+            if (preferred) break;
+        }
+        if (chosen == null) throw new IOException("This movie has no supported single-file version to download.");
+        long size = chosen.optLong("size");
+        if (size <= 0) throw new IOException("Plex did not provide the movie size.");
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Could not open download storage.");
+        if (size > directory.getUsableSpace()) throw new IOException("There is not enough storage for this movie.");
+        String title = item.title().replaceAll("[^\\w .()-]", "_").trim();
+        if (title.isEmpty()) title = "Plex movie";
+        title = title.substring(0, Math.min(title.length(), 100));
+        File target = new File(directory, title + " - " + UUID.randomUUID() + "." + format);
+        File temporary = new File(directory, target.getName() + ".partial");
+        HttpURLConnection connection = request(chosen.getString("key") + "?download=1", -1, transfer);
+        try {
+            long length = connection.getContentLengthLong();
+            String mime = connection.getContentType();
+            if ((length >= 0 && length != size) || (mime != null && mime.matches("(?i)^(text/|application/(json|xml)).*"))) {
+                throw new IOException("Plex returned an unexpected download format or size.");
+            }
+            long received = 0;
+            long updated = 0;
+            byte[] buffer = new byte[128 * 1024];
+            try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(temporary)) {
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    transfer.check();
+                    received += count;
+                    if (received > size) throw new IOException("The movie exceeded the size reported by Plex.");
+                    output.write(buffer, 0, count);
+                    long now = System.nanoTime();
+                    if (now - updated > 250_000_000L) {
+                        progress.accept(received, size);
+                        updated = now;
+                    }
+                }
+            }
+            transfer.check();
+            if (received != size) throw new IOException("The Plex download was incomplete.");
+            if (!temporary.renameTo(target)) throw new IOException("Could not save the downloaded movie.");
+            return target;
+        } finally {
+            connection.disconnect();
+            temporary.delete();
+        }
+    }
+}

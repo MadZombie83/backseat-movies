@@ -8,6 +8,10 @@ Browser-first proof of concept for families watching their own video files on mu
 
 On desktop, choose **Host a movie** and select a local video. On Android, tap **Host local movie**. Both flows open a room and stream the selected movie to viewers. Join using the host address and room code or a shared room link. **Prepare this screen** authorizes sound on each device. The parent can start playback once the Devices row shows everyone ready. [Build and device test steps](docs/BUILD-COMMANDS.txt)
 
+## Download from Plex
+
+On Windows, Linux, Android, and Fire OS, use **Plex** to download an authorized movie from a personal Plex Media Server library. Host the completed file from the saved list. Viewers join with the normal room code or link and can watch while the Plex server is unavailable. [Plex setup and offline test](docs/PLEX.md)
+
 ## Run
 
 Install Node.js 22 or newer and npm on the companion computer (Windows, Linux, or macOS):
@@ -78,4 +82,4 @@ npm run test:stream
 
 Use on a trusted private LAN only. Session codes are convenience pairing, not strong authentication; anyone who knows a code can join. HTTP does not encrypt tokens. Parent privileges use a random resume token. There is an Origin check, message size/rate limit and no media upload endpoint. No persistence: restarting the companion clears all sessions. Sessions expire after two hours of inactivity. A disconnected child retains its seat for a minute; parent identity is retained until expiry, and there is no automatic parent transfer. Need a fresh parent? Start a new session.
 
-The installable previews use the shared web player in Electron or Android WebView. Automatic discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, Plex, and protected streaming are outside this preview. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).
+The installable previews use the shared web player in Electron or Android WebView. Automatic discovery, Wi-Fi Direct, USB networking, transcoding, file transfer, and protected streaming are outside this preview. No claim of frame-perfect or audio-phase synchronization. License for this project's original code remains to be chosen by the owner; third-party dependencies keep their licenses. See [third-party notes](docs/THIRD-PARTY.md).

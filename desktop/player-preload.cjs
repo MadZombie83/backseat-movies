@@ -5,6 +5,7 @@ if (process.isMainFrame) {
     contextBridge.exposeInMainWorld("backseatDesktop", {
       hostMovie: () => ipcRenderer.invoke("backseat:host-movie"),
       joinHost: () => ipcRenderer.invoke("backseat:open-join"),
+      plex: () => ipcRenderer.invoke("backseat:open-plex"),
       addresses: () => ipcRenderer.invoke("backseat:addresses"),
     });
   }

@@ -694,6 +694,11 @@ window.addEventListener("message", (event) => {
   };
 });
 const desktop = window.backseatDesktop;
+if (desktop?.plex) {
+  $("plexSource").hidden = false;
+  $("plexSource").onclick = () =>
+    desktop.plex().catch(() => status("Could not open Plex."));
+}
 const desktopHost = !!desktop?.hostMovie;
 const desktopJoin = !!desktop?.joinHost;
 if (desktopHost) {
