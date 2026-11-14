@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.8 | Git tag v1.0.8-preview
+Backseat Movies — Preview v1.0.9 | Git tag v1.0.9-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.8-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.9-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.8-source.zip
-    cd Backseat-Movies-1.0.8-preview
+    unzip Backseat-Movies-Preview-v1.0.9-source.zip
+    cd Backseat-Movies-1.0.9-preview
 
 You can also build from the existing development checkout:
 
@@ -47,22 +47,26 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.8-preview/. Each run gets its own build folder.
+releases/v1.0.9-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.8-preview/
-    find releases/v1.0.8-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.9-preview/
+    find releases/v1.0.9-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.8-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.8-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.8-preview-Android.apk
+    Backseat-Movies-1.0.9-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.9-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.9-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
 Open a terminal in that build folder to check the files again:
 
     sha256sum -c SHA256SUMS.txt
+
+For everyday use, open Help > Backseat Movies Help (F1) on desktop
+or tap Help in the Android/Fire OS toolbar. The guide works offline
+in the installed apps and covers pairing, playback, and Plex.
 
 The desktop packages and Fire preview APK can host a room. Start with
 an H.264/AAC MP4 saved on the host. For the first laptop-free test, put

@@ -694,6 +694,7 @@ window.addEventListener("message", (event) => {
   };
 });
 const desktop = window.backseatDesktop;
+if (window.backseatTiming) document.querySelector(".help-link").hidden = true;
 if (desktop?.plex) {
   $("plexSource").hidden = false;
   $("plexSource").onclick = () =>

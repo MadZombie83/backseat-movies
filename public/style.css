@@ -367,3 +367,9 @@ video {
     font-size: 1.23rem;
   }
 }
+
+.help-link {
+  margin-inline-start: auto;
+  color: var(--blue);
+  padding: 0.65rem 0.3rem;
+}

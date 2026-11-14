@@ -21,6 +21,7 @@ let joining = false;
 let pendingMovie;
 let choosingMovie = false;
 let plexWindow;
+let helpWindow;
 
 function localAddresses() {
   const urls = new Set();
@@ -280,6 +281,25 @@ ipcMain.handle("backseat:timing", (event, value) => {
   writeFileSync(path, JSON.stringify(normalizeDelay(value)));
   return null;
 });
+function openHelp() {
+  if (helpWindow && !helpWindow.isDestroyed()) {
+    helpWindow.focus();
+    return;
+  }
+  const guide = new BrowserWindow({
+    parent: window,
+    title: "Backseat Movies Help",
+    width: 780,
+    height: 720,
+    autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true, javascript: false },
+  });
+  helpWindow = guide;
+  guide.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  guide.webContents.on("will-navigate", (event) => event.preventDefault());
+  guide.on("closed", () => { helpWindow = undefined; });
+  void guide.loadFile(joinPath(app.getAppPath(), "public", "help.html"));
+}
 async function openApp() {
   window = new BrowserWindow({
     width: 1080,
@@ -330,7 +350,10 @@ async function openApp() {
         { role: "quit" }
       ]
     },
-    { label: "View", submenu: [ { role: "togglefullscreen" }, { role: "toggleDevTools" } ] }
+    { label: "View", submenu: [ { role: "togglefullscreen" }, { role: "toggleDevTools" } ] },
+    { label: "Help", submenu: [
+      { label: "Backseat Movies Help", accelerator: "F1", click: openHelp }
+    ] }
   ]));
   try {
     await showLocalPlayer();

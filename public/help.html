@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'"
+    />
+    <title>Backseat Movies Help</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="help.css" />
+  </head>
+  <body>
+    <main class="help">
+      <h1>Backseat Movies Help</h1>
+      <nav aria-label="Help topics">
+        <a href="#host">Host a movie</a>
+        <a href="#join">Join a room</a>
+        <a href="#play">Start playback</a>
+        <a href="#plex">Plex downloads</a>
+        <a href="#fix">Troubleshooting</a>
+      </nav>
+      <section id="host">
+        <h2>Host a movie</h2>
+        <ol>
+          <li>
+            Connect all screens to the same private Wi-Fi or hotspot. An
+            internet connection is optional for local files.
+          </li>
+          <li>
+            On Windows or Linux, choose <strong>Host a movie</strong>. On
+            Android or Fire OS, open <strong>Connections</strong> and choose
+            <strong>Host local movie</strong>. Pick a video saved on that
+            device. An H.264/AAC MP4 is a good first test.
+          </li>
+          <li>
+            When the room opens, share its address and six-digit code. On
+            Android, use <strong>Room QR</strong> to share a room link, or find
+            the host address under <strong>Connections</strong>.
+          </li>
+        </ol>
+        <p>
+          The host shares the selected file with viewers. If you use a
+          browser-only room without a shared source, choose the same movie file
+          on every screen.
+        </p>
+      </section>
+      <section id="join">
+        <h2>Join a room</h2>
+        <ul>
+          <li>
+            <strong>Installed app:</strong> Choose
+            <strong>Join another host</strong> and paste the room link or enter
+            the host address, including the port. If you entered an address,
+            type the six-digit code and choose <strong>Join room</strong>.
+          </li>
+          <li>
+            <strong>Browser:</strong> Open the room link, or visit the host
+            address and join with the code.
+          </li>
+        </ul>
+      </section>
+      <section id="play">
+        <h2>Start and control playback</h2>
+        <ol>
+          <li>
+            After the movie loads, tap <strong>Prepare this screen</strong> on
+            every device to allow playback with sound.
+          </li>
+          <li>
+            When <strong>Devices</strong> shows everyone ready, the parent
+            selects <strong>Start Movie</strong>.
+          </li>
+          <li>
+            Tap the picture or move the pointer to bring back the playhead
+            counter and playback controls. The parent can pause, resume, or skip
+            10 seconds in either direction.
+          </li>
+        </ol>
+        <p>
+          Open <strong>Playback options</strong> for this screen’s volume and
+          WebVTT subtitles. The parent can enable
+          <strong>Let viewers pause</strong> for the room and still controls
+          resuming and seeking.
+        </p>
+      </section>
+      <section id="plex">
+        <h2>Download from Plex</h2>
+        <ol>
+          <li>
+            Open <strong>Plex</strong> beside Movie on desktop or in the Android
+            toolbar. On Android, choose <strong>Download from Plex</strong>.
+          </li>
+          <li>
+            Enter your Plex Media Server address and access token in the host
+            app. Use the server’s HTTPS address when available. Plex has a
+            support article titled
+            <cite>Finding an authentication token / X-Plex-Token</cite>.
+          </li>
+          <li>
+            Choose a personal movie library and download a movie your Plex
+            account is allowed to download. Start with a single-file MP4.
+          </li>
+          <li>
+            After the file finishes downloading, select it from the saved list
+            and host it. Viewers only need the room link or code. The host can
+            play the saved file while Plex is unavailable.
+          </li>
+        </ol>
+        <p>
+          If Plex denies the download, check the account’s library access and
+          download permission with the server owner.
+        </p>
+      </section>
+      <section id="fix">
+        <h2>Troubleshooting</h2>
+        <dl>
+          <dt>Unable to reach the host</dt>
+          <dd>
+            Check that the host app is open, the address includes the port, and
+            both devices can reach each other over the same network. Use the
+            host’s Wi-Fi address on viewers. If a hotspot isolates devices, try
+            a different network. On a desktop host, check the firewall for the
+            private network.
+          </dd>
+          <dt>Start Movie is disabled</dt>
+          <dd>
+            Check the device list. Wait for each movie to load and prepare any
+            screen that needs it. The parent can remove a disconnected screen
+            from the roster before resuming.
+          </dd>
+          <dt>Everyone paused</dt>
+          <dd>
+            Wait for buffering to clear or have the affected device rejoin.
+            Prepare that screen if prompted, then resume on the parent.
+          </dd>
+          <dt>A screen sounds early or late</dt>
+          <dd>
+            Open <strong>Fine-tune this screen</strong>. Use
+            <strong>Later</strong> if that screen sounds ahead, or
+            <strong>Earlier</strong> if it sounds behind. Adjust one screen at a
+            time.
+          </dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

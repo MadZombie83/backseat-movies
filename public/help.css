@@ -1,0 +1,35 @@
+.help {
+  max-width: 52rem;
+}
+.help h1 {
+  font-size: clamp(1.65rem, 5vw, 2.25rem);
+  margin: 0 0 1rem;
+}
+.help nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  margin-bottom: 1rem;
+}
+.help a {
+  color: var(--blue);
+  padding-block: 0.25rem;
+}
+.help section {
+  margin-block: 0.8rem;
+}
+.help ol,
+.help ul {
+  padding-inline-start: 1.4rem;
+}
+.help li,
+.help dd {
+  line-height: 1.5;
+  margin-bottom: 0.65rem;
+}
+.help dt {
+  font-weight: 700;
+}
+.help dd {
+  margin-inline-start: 0;
+}

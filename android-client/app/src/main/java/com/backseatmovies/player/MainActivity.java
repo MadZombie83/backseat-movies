@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
     private Button hostButton;
     private Button plexButton;
     private PlexPicker plexPicker;
+    private AlertDialog helpDialog;
     private File hostedDownload;
     private Button connect;
     private String hostAddresses;
@@ -112,7 +113,7 @@ public final class MainActivity extends Activity {
         LinearLayout shortcuts = new LinearLayout(this);
         shortcuts.setOrientation(LinearLayout.HORIZONTAL);
         content.addView(shortcuts);
-        shortcuts.addView(setupToggle);
+        shortcuts.addView(setupToggle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
         setupToggle.setOnClickListener(v -> setSetupVisible(!setupVisible));
         ScrollView setupScroll = new ScrollView(this);
         setupPanel = setupScroll;
@@ -176,7 +177,7 @@ public final class MainActivity extends Activity {
 
         plexButton = new Button(this);
         plexButton.setText("Plex");
-        shortcuts.addView(plexButton);
+        shortcuts.addView(plexButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         File downloads = new File(getFilesDir(), "plex-downloads");
         plexPicker = new PlexPicker(this, downloads, file -> startHosting(() -> new DownloadedMovie(file), file),
                 file -> {
@@ -185,6 +186,11 @@ public final class MainActivity extends Activity {
                     Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
                 });
         plexButton.setOnClickListener(view -> plexPicker.show());
+
+        Button help = new Button(this);
+        help.setText("Help");
+        shortcuts.addView(help, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        help.setOnClickListener(view -> showHelp());
 
         stayAwake = new CheckBox(this);
         stayAwake.setText("Keep screen awake while Backseat Movies is open");
@@ -204,7 +210,7 @@ public final class MainActivity extends Activity {
         inviteButton = new Button(this);
         inviteButton.setText("Room QR");
         inviteButton.setVisibility(View.GONE);
-        shortcuts.addView(inviteButton);
+        shortcuts.addView(inviteButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         inviteButton.setOnClickListener(v -> showInvite());
 
         hotspotButton = new Button(this);
@@ -231,6 +237,11 @@ public final class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String requestedOrigin = originOf(request.getUrl().toString());
+                if (request.isForMainFrame() && connectedOrigin != null && connectedOrigin.equals(requestedOrigin)
+                        && "/help.html".equals(request.getUrl().getPath())) {
+                    showHelp();
+                    return true;
+                }
                 // Do not navigate to untrusted web pages inside the app.
                 return connectedOrigin == null || !connectedOrigin.equals(requestedOrigin);
             }
@@ -332,6 +343,8 @@ public final class MainActivity extends Activity {
                 MovieSource movie = source.open();
                 Map<String, LocalHost.Asset> assets = new LinkedHashMap<>();
                 loadAsset(assets, "index.html", "text/html; charset=utf-8");
+                loadAsset(assets, "help.html", "text/html; charset=utf-8");
+                loadAsset(assets, "help.css", "text/css");
                 loadAsset(assets, "style.css", "text/css");
                 loadAsset(assets, "app.mjs", "text/javascript");
                 loadAsset(assets, "display.mjs", "text/javascript");
@@ -376,6 +389,31 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void showHelp() {
+        if (helpDialog != null) return;
+        WebView guide = new WebView(this);
+        guide.setBackgroundColor(getColor(R.color.brand_navy));
+        guide.getSettings().setBlockNetworkLoads(true);
+        guide.getSettings().setAllowContentAccess(false);
+        guide.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return !"file:///android_asset/help.html".equals(
+                        request.getUrl().buildUpon().fragment(null).build().toString());
+            }
+        });
+        guide.loadUrl("file:///android_asset/help.html");
+        helpDialog = new AlertDialog.Builder(this)
+                .setView(guide)
+                .setPositiveButton("Close", null)
+                .create();
+        helpDialog.setOnDismissListener(dialog -> {
+            helpDialog = null;
+            if (guide.getParent() instanceof ViewGroup parent) parent.removeView(guide);
+            guide.destroy();
+        });
+        helpDialog.show();
     }
 
     private void loadAsset(Map<String, LocalHost.Asset> assets, String path, String mime)
@@ -645,6 +683,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (helpDialog != null) helpDialog.dismiss();
         if (plexPicker != null) plexPicker.close();
         hostGeneration++;
         if (localHost != null) localHost.close();

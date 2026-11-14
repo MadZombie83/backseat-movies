@@ -8,6 +8,8 @@ import { openSharedMovie, serveSharedMovie } from "./shared-media.mjs";
 const assets = new Map(
   [
     "index.html",
+    "help.html",
+    "help.css",
     "app.mjs",
     "display.mjs",
     "vendor/NoSleep.min.js",
