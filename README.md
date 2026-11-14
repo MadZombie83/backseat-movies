@@ -4,15 +4,15 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.6
+## Backseat Movies — Preview v1.0.7
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.6-source.zip)** and extract it. GitHub’s **Code → Download ZIP** downloads the whole repository snapshot. From the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. Use `android`, `linux`, or `windows` to build one target. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.7-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-The movie overlay shows the playhead to the millisecond and gives the parent Play/Pause and 10-second skips. It hides after three seconds of playback. Tap the picture or move the pointer to bring it back. Under **Watch together**, the parent can enable **Let viewers pause** for the room. The setting starts off. The parent controls resuming and seeking and can remove disconnected viewers.
+The new **Start a movie** panel puts the room, movie, and screen readiness beside one Start Movie button. On desktop, click **Host a movie** and choose a local file. On Android, tap **Host local movie**. The app opens a room and shares the file. Viewers join by code or room link, and each screen taps **Prepare this screen** once to authorize sound. The parent starts the movie when everyone is ready. **Let viewers pause** is under **Playback options**.
 
-The Android preview can host a local movie. A previous phone-hosted session passed a user test over the phone’s system hotspot. Preview v1.0.6 passed automated room and streamed browser tests and compiled for Android. The current APK, Fire-hosted playback, QR joining, and the app-created local-only hotspot still need device testing.
+Room and playback checks passed in Electron and Chrome, and the Android app compiled. Testing the new flow on the Galaxy and Fire tablets is still pending. Offline room discovery follows device validation.
 
-The commands below describe the original browser prototype in this repository. Use the versioned ZIP to build the preview installers.
+The commands below describe the original browser prototype in this repository. Use the versioned ZIP to build this preview.
 
 ## Run
 
