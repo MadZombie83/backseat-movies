@@ -4,9 +4,11 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.14
+## Backseat Movies — Preview v1.0.15
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.14-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.15-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+
+When a connected screen can’t play a Plex movie’s original format, the host can request one shared H.264/AAC compatibility stream. Use **Sound but no picture?** if a screen reports support but still shows a black picture. [Fire HD 10 and Plex dashboard test](docs/PLEX.md#sound-but-no-picture)
 
 The source preview includes a **Samsung Tizen TV viewer**, targeting Tizen 6.5 or newer. On the TV, enter the host's IP address, port, and room code. The TV uses the same synchronized player as the other screens. Developer installation requires a Samsung TV certificate profile. Joining, playback, pause, seek, and exit passed in Chromium. Physical TV testing is pending. [Tizen build and setup](docs/TIZEN.md)
 
