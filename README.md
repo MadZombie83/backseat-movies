@@ -4,15 +4,15 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.11
+## Backseat Movies — Preview v1.0.12
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.11-source.zip)** and extract it. Run `bash Build-Backseat-Movies.sh all --check` from the extracted folder, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.12-source.zip)** and extract it. From that folder, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-An Android host can share a movie with browser viewers. Open the Room QR link on the same Wi-Fi or enter the host address and room code. Tap **Prepare this screen**. Viewer setup collapses after preparation. **Host** identifies the screen that starts the movie. The shared player has revised clock estimation and drift correction. Chrome tests passed. Fire OS Silk and physical audio alignment still need device tests.
+After starting a room on desktop or Android, choose **Invite screens** to show a QR, room link, and six-digit code. Installed apps can also **Find hosts** on local Wi-Fi. Manual IP address and port entry remain available. Browser viewers can open the room link and prepare normally.
 
-Open **Plex → Sign in with Plex** in the installed apps. Choose **Stream movie** or **Download movie**. The optional source uses a text label. See **About → Legal & Trademarks** for attribution. [Plex setup and test guide](docs/PLEX.md)
+Android offers **Start Wi-Fi Direct** when there is no router. The Wi-Fi QR joins the network. A separate room QR opens the movie room. The app shows one code at a time. Test Wi-Fi Direct on target hardware before relying on it.
 
-The preview's browser source can be started with `npm start -- --lan`. Use the Wi-Fi address printed in the terminal. Trusted HTTPS enables offline shell caching on separate devices. Synchronized playback requires a reachable host.
+Viewers can tap **Leave room**. The host can tap **Stop hosting** to send viewers back to the join screen. Brief network drops can reconnect.
 
 The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the current preview.
 

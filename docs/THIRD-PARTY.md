@@ -15,3 +15,5 @@ Temporary `public/icon.svg` is original geometric artwork matching the approved 
 [NoSleep.js](https://github.com/richtr/NoSleep.js) 0.12.0 is vendored from the official `nosleep.js` npm package. Its MIT header is retained in `public/vendor/NoSleep.min.js` and its full license in `public/vendor/NoSleep.LICENSE.txt`. Source package tarball integrity was checked against registry SHA-512 metadata before copying the unmodified distribution file. The distribution SHA-256 is `887b763e53ecaeba7bdddcacb29f7ffaf9da8a3576c2cca7ea4a1ecd14ff731c`. It is a browser asset, not an additional server dependency or runtime CDN request.
 
 Only its Android/Fire video path is eligible for optional use; the older iOS reload behavior is excluded by the integration. Its broad README compatibility claim is not adopted as a product guarantee. A successful video play promise cannot establish Fire display sleep prevention.
+
+The shared player bundles [QR Code Generator for JavaScript v2.0.4](https://github.com/kazuhikoarase/qrcode-generator/releases/tag/js2.0.4) by Kazuhiko Arase to generate room invitations offline. The MIT license is included in `public/vendor/qrcode.LICENSE.txt`.
