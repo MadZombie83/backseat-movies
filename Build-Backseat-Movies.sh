@@ -9,7 +9,7 @@ if [[ "${!#}" == --check && $# -gt 0 ]]; then
 fi
 choice=${1:-}
 if [[ $# -gt 1 ]]; then
-  echo "Usage: bash Build-Backseat-Movies.sh [windows|linux|android|all] [--check]" >&2
+  echo "Usage: bash Build-Backseat-Movies.sh [windows|linux|android|tizen|all] [--check]" >&2
   exit 2
 fi
 if $check && [[ -z "$choice" ]]; then
@@ -17,7 +17,7 @@ if $check && [[ -z "$choice" ]]; then
 fi
 if [[ -z "$choice" ]]; then
   printf '%s\n' 'Backseat Movies local builder' '1. Windows Setup (.exe)' \
-    '2. Linux (.AppImage)' '3. Android / Fire (.apk)' '4. All'
+    '2. Linux (.AppImage)' '3. Android / Fire (.apk)' '4. Windows, Linux and Android' '5. Samsung TV / Tizen (.wgt)'
   read -r -p 'Package to build (number, or Enter to cancel): ' choice || exit 0
   [[ -n "$choice" ]] || exit 0
 fi
@@ -25,15 +25,16 @@ case "$choice" in
   1|windows) targets=(windows) ;;
   2|linux) targets=(linux) ;;
   3|android) targets=(android) ;;
+  5|tizen) targets=(tizen) ;;
   4|all) targets=(windows linux android) ;;
-  *) echo "Choose windows, linux, android, or all." >&2; exit 2 ;;
+  *) echo "Choose windows, linux, android, tizen, or all." >&2; exit 2 ;;
 esac
 
 if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
   echo "Node.js 22 or newer is required." >&2
   exit 1
 fi
-if [[ "$choice" != android && "$choice" != 3 ]] && ! command -v npm >/dev/null; then
+if [[ "$choice" != android && "$choice" != 3 ]] && [[ "$choice" != tizen && "$choice" != 5 ]] && ! command -v npm >/dev/null; then
   echo "npm is required for desktop builds." >&2
   exit 1
 fi
@@ -53,6 +54,7 @@ for target in "${targets[@]}"; do
       bash desktop/scripts/build-windows.sh --check ;;
     linux)
       echo "Linux: OK (npm)" ;;
+    tizen) bash tizen-client/build.sh --check ;;
     android)
       if [[ ! -x "$JAVA_HOME/bin/javac" || "$("$JAVA_HOME/bin/javac" -version 2>&1)" != 'javac 17.'* ||
             ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
@@ -76,7 +78,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 assets=()
 shopt -s nullglob
 
-if [[ "$choice" != android && "$choice" != 3 ]]; then
+if [[ "$choice" != android && "$choice" != 3 && "$choice" != tizen && "$choice" != 5 ]]; then
   npm --prefix desktop ci
 fi
 for target in "${targets[@]}"; do
@@ -91,6 +93,10 @@ for target in "${targets[@]}"; do
         --x64 --publish never "-c.directories.output=$scratch/linux"
       candidates=("$scratch"/linux/*.AppImage)
       name="Backseat-Movies-$version-Linux-x86_64.AppImage" ;;
+    tizen)
+      bash tizen-client/build.sh "$scratch/tizen"
+      candidates=("$scratch"/tizen/*.wgt)
+      name="Backseat-Movies-$version-Samsung-Tizen.wgt" ;;
     android)
       bash android-client/build-apk.sh
       candidates=(android-client/app/build/outputs/apk/debug/app-debug.apk)

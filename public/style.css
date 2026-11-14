@@ -405,3 +405,26 @@ video {
   display: inline-block;
   margin: 8px 0 0;
 }
+
+.tv-viewer {
+  font-size: 1.2rem;
+}
+.tv-viewer main {
+  max-width: 1650px;
+  padding: 3vh 4vw;
+}
+.tv-viewer .dashboard {
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
+}
+.tv-viewer .brand {
+  margin-bottom: 12px;
+}
+.tv-viewer .options > details:not(#timingOptions) {
+  display: none;
+}
+.tv-viewer button:focus,
+.tv-viewer summary:focus,
+.tv-viewer input:focus {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}

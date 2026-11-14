@@ -48,9 +48,9 @@ Send these files from `android-client/app/build/outputs/apk/debug/`:
 Launch the AppImage. Port 8788 avoids the original prototype's port 8787.
 
 ```bash
-chmod +x desktop/dist/Backseat-Movies-1.0.12-preview-Linux-x86_64.AppImage
+chmod +x desktop/dist/Backseat-Movies-1.0.13-preview-Linux-x86_64.AppImage
 BACKSEAT_PORT=8788 \
-  ./desktop/dist/Backseat-Movies-1.0.12-preview-Linux-x86_64.AppImage
+  ./desktop/dist/Backseat-Movies-1.0.13-preview-Linux-x86_64.AppImage
 ```
 
 Click **Host a movie** on the desktop and select an H.264/AAC MP4. The Room row shows the join address and code. On each Fire, enter the address under **Join another host**, then enter the code. Tap **Prepare this screen** on each device. Once the Devices row shows everyone ready, click **Start Movie** on the desktop.

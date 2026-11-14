@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; frame-src http: https:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Backseat Movies</title>
+    <link rel="stylesheet" href="tv.css" />
+    <script defer src="launcher.js"></script>
+  </head>
+  <body>
+    <main id="setup">
+      <header>
+        <img src="icon.png" width="104" height="104" alt="" />
+        <div>
+          <h1>Backseat Movies</h1>
+          <p>One Movie. Every Screen. Together.</p>
+        </div>
+      </header>
+      <section aria-labelledby="title">
+        <h2 id="title">Join a movie room</h2>
+        <p>
+          Start a movie on your host and open <strong>Invite screens</strong>.
+          Connect the TV to the same Wi-Fi or local network.
+        </p>
+        <form id="join">
+          <label for="address">Host IP address and port</label>
+          <input
+            id="address"
+            type="text"
+            inputmode="url"
+            placeholder="192.168.1.50:8787"
+            required
+          />
+          <label for="code">Room code</label>
+          <input
+            id="code"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+          />
+          <button id="connect" type="submit">Join room</button>
+        </form>
+        <p id="status" role="status"></p>
+      </section>
+    </main>
+    <iframe
+      id="player"
+      title="Backseat Movies room"
+      sandbox="allow-scripts allow-same-origin"
+      allow="autoplay; fullscreen"
+      allowfullscreen
+      hidden
+    ></iframe>
+  </body>
+</html>

@@ -11,6 +11,9 @@ import {
   playerTargetTime,
   playerStartAt,
 } from "./sync.mjs";
+const params = new URLSearchParams(location.search);
+const tvViewer = params.get("tv") === "1" && window.parent !== window;
+if (tvViewer) document.body.classList.add("tv-viewer");
 const $ = (id) => document.getElementById(id),
   v = $("video");
 let ws,
@@ -440,8 +443,9 @@ function updateMovieControls() {
     !parent || document.body.dataset.roomHost === "native";
   if (!parent && $("inviteDialog").open) $("inviteDialog").close();
   const nativeRoom = document.body.dataset.roomHost === "native";
-  $("localPicker").hidden = !!sharedMovie || desktopHost || nativeRoom;
-  $("create").hidden = connected || desktopHost || nativeRoom;
+  $("localPicker").hidden =
+    !!sharedMovie || desktopHost || nativeRoom || tvViewer;
+  $("create").hidden = connected || desktopHost || nativeRoom || tvViewer;
   $("joinForm").hidden = connected || desktopJoin;
   $("hostMovie").hidden = !desktopHost;
   $("hostMovie").textContent = connected ? "Host a new movie" : "Host a movie";
@@ -836,7 +840,6 @@ if (desktopJoin)
   $("remoteHost").onclick = () => desktop.joinHost().catch(() => {});
 updateMovieControls();
 
-const params = new URLSearchParams(location.search);
 const launch = new URLSearchParams(location.hash.slice(1)).get("launch");
 const invitedCode = params.get("room");
 if (/^\d{6}$/.test(invitedCode || "")) {
@@ -850,3 +853,46 @@ if (launch && location.hostname === "127.0.0.1") {
   sessionStorage.removeItem("pair");
   connect(true, launch === "android" ? undefined : launch);
 } else if (creds) connect();
+
+if (tvViewer) {
+  const back = () => {
+    send({ type: "leave-room" });
+    clearRoom("You left the room.");
+    window.parent.postMessage("backseat-tv-back", "*");
+  };
+  $("tvBack").hidden = false;
+  $("tvBack").onclick = back;
+  document.querySelector(".help-link").hidden = true;
+  document.addEventListener("keydown", (event) => {
+    if (event.keyCode === 10009 || event.key === "Escape") {
+      if (document.fullscreenElement) return;
+      event.preventDefault();
+      back();
+      return;
+    }
+    if (
+      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
+    )
+      return;
+    if (
+      event.target.matches?.("input, select") &&
+      (event.key === "ArrowLeft" || event.key === "ArrowRight")
+    )
+      return;
+    const scope = document.fullscreenElement || document;
+    const controls = [
+      ...scope.querySelectorAll(
+        "button:enabled, summary, input:enabled, select:enabled",
+      ),
+    ].filter((control) => control.getClientRects().length);
+    if (!controls.length) return;
+    const current = controls.indexOf(document.activeElement);
+    const step = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+    controls[
+      Math.max(0, Math.min(controls.length - 1, current + step))
+    ].focus();
+    event.preventDefault();
+  });
+  // The launcher checks the sender's origin and window before revealing the frame.
+  window.parent.postMessage("backseat-tv-ready", "*");
+}
