@@ -1,4 +1,4 @@
-const CACHE = "backseat-shell-v6";
+const CACHE = "backseat-shell-v7";
 const SHELL = [
   "/",
   "/index.html",
@@ -9,6 +9,7 @@ const SHELL = [
   "/style.css",
   "/manifest.webmanifest",
   "/icon.svg",
+  "/brand.png",
 ];
 self.addEventListener("install", (e) =>
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))),

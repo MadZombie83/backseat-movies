@@ -2,7 +2,7 @@
 
 Use [BUILD-COMMANDS.txt](BUILD-COMMANDS.txt) for the current versioned Windows, Linux and Android builds. The menu also has an All option.
 
-Open a terminal in the `backseat-movies-dev` checkout. Both builds run locally and download their tools and dependencies on the first run. They produce a Linux x86-64 AppImage and an Android debug APK. The AppImage hosts the room and movie. The APK displays the player in Android WebView and requires that host. The preview APK can install alongside the earlier Backseat Movies app.
+Open a terminal in the `backseat-movies-dev` checkout. Both builds run locally and download their tools and dependencies on the first run. They produce a Linux x86-64 AppImage and an Android debug APK. Both apps can host and share a local movie, or join a room hosted on another device. The APK displays the shared player in Android WebView. The preview APK can install alongside the earlier Backseat Movies app.
 
 ## Linux AppImage
 
@@ -45,14 +45,14 @@ Send these files from `android-client/app/build/outputs/apk/debug/`:
 
 ## What these builds can test
 
-Launch the AppImage with a movie stored on the laptop. Port 8788 avoids the original prototype's port 8787.
+Launch the AppImage. Port 8788 avoids the original prototype's port 8787.
 
 ```bash
-chmod +x desktop/dist/Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
-BACKSEAT_PORT=8788 BACKSEAT_SHARED_MOVIE="/absolute/path/to/movie.mp4" \
-  ./desktop/dist/Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
+chmod +x desktop/dist/Backseat-Movies-1.0.7-preview-Linux-x86_64.AppImage
+BACKSEAT_PORT=8788 \
+  ./desktop/dist/Backseat-Movies-1.0.7-preview-Linux-x86_64.AppImage
 ```
 
-Open **Backseat Movies → Show tablet connection address** in the desktop app. On both Fire tablets, enter that private LAN address in Backseat Movies Preview. Start the room on one tablet, join from the other, then prepare both screens and press Play. Start with H.264/AAC MP4. If a build fails, share the last error lines with the name of the command that failed.
+Click **Host a movie** on the desktop and select an H.264/AAC MP4. The Room row shows the join address and code. On each Fire, enter the address under **Join another host**, then enter the code. Tap **Prepare this screen** on each device. Once the Devices row shows everyone ready, click **Start Movie** on the desktop.
 
 The coordinator and streaming reference passed local tests in Chrome. The packaged AppImage, APK, and Fire OS playback still need verification. Both builds use this checkout. The packaging source was adapted from the [Android draft at 6ed4e0b](https://github.com/MadZombie83/backseat-movies/tree/6ed4e0b6ed3d1f34ba0c95d3d2bf8ddaff7b8af3/android-client) and the [desktop draft at 1c4783e](https://github.com/MadZombie83/backseat-movies/tree/1c4783ed1b637e29c05739ff47d7d0d71284f703/desktop). See the [standalone Android roadmap](STANDALONE-ROADMAP.md) for phone hosting and native playback.

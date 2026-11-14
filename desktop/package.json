@@ -1,6 +1,6 @@
 {
   "name": "backseat-movies-desktop-build",
-  "version": "1.0.6-preview",
+  "version": "1.0.7-preview",
   "private": true,
   "type": "module",
   "scripts": {

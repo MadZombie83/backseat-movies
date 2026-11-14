@@ -60,17 +60,17 @@ const send = (m) => {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ v: VERSION, ...m }));
 };
 const ready = () => {
+  updateMovieControls();
   send({ type: "ready", ready: prepared, media });
   display.refresh();
 };
 function save() {
   sessionStorage.setItem("pair", JSON.stringify(creds));
 }
-function connect(create = false) {
+function connect(create = false, launch) {
   if (ws) ws.close();
   connected = false;
-  updateMovieControls();
-  display.refresh();
+  peers = [];
   seq = -1;
   state = undefined;
   samples = [];
@@ -80,6 +80,9 @@ function connect(create = false) {
   autoplayBlocked = false;
   clearTimeout(playTimer);
   v.pause();
+  updateMovieControls();
+  display.refresh();
+  status(create ? "Creating room…" : "Joining room…");
   const socket = new WebSocket(
     `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`,
   );
@@ -89,6 +92,7 @@ function connect(create = false) {
     send({
       type: "hello",
       create,
+      launch,
       code: creds?.code || $("code").value,
       token: create ? undefined : creds?.token,
       name: $("name").value,
@@ -110,13 +114,24 @@ function connect(create = false) {
         location.hostname === "127.0.0.1"
           ? `Join code: ${m.code}. On other screens, use the host’s local network address.`
           : `Open ${location.origin} on each screen. Join code: ${m.code}`;
-      status("Paired. Tap Prepare on each screen, then parent presses Play.");
+      if (desktopHost) {
+        desktop
+          .addresses()
+          .then((addresses) => {
+            if (ws !== socket || !addresses.length) return;
+            $("pairing").textContent =
+              `Enter ${addresses.join(" or ")} on each screen. Join code: ${m.code}`;
+          })
+          .catch(() => {});
+      }
+      status("Room connected.");
     }
     if (m.type === "error") {
       status(m.message);
       if (!connected) {
         creds = null;
         sessionStorage.removeItem("pair");
+        ws = undefined;
         socket.close();
       }
     }
@@ -133,7 +148,12 @@ function connect(create = false) {
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
-          li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          const name = document.createElement("strong");
+          name.textContent = `${p.name}${p.id === id ? " (this screen)" : ""}${p.id === host ? " · parent" : ""}`;
+          const readiness = document.createElement("span");
+          readiness.classList.toggle("complete", p.online && p.ready);
+          readiness.textContent = ` · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          li.append(name, readiness);
           if (id === host && !p.online && p.id !== host) {
             const remove = document.createElement("button");
             remove.type = "button";
@@ -156,9 +176,17 @@ function connect(create = false) {
         } else schedulePlay();
         display.refresh();
         status(
-          autoplayBlocked
-            ? "Tap Prepare on this screen to allow playback with sound."
-            : state.reason,
+          m.state.seq === 1
+            ? media
+              ? "Prepare this screen to get ready."
+              : "Once your movie loads, prepare this screen."
+            : autoplayBlocked
+              ? "Tap Prepare on this screen to allow playback with sound."
+              : ({
+                  play: "Playing together",
+                  pause: "Paused",
+                  seek: "Position updated",
+                }[state.reason] ?? state.reason),
         );
       }
       updateMovieControls();
@@ -174,22 +202,22 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    prepared = false;
     updateMovieControls();
     display.refresh();
-    prepared = false;
     playbackAuthorized = false;
     clearTimeout(playTimer);
     v.pause();
-    status("Connection lost. Everyone pauses. Reconnecting…");
-    if (creds)
+    if (creds?.token) status("Connection lost. Everyone pauses. Reconnecting…");
+    if (creds?.token)
       setTimeout(() => {
         if (ws === socket) connect();
       }, 2000);
   };
-  socket.onerror = () =>
-    status(
-      "Cannot reach companion. Check address, firewall, and hotspot isolation.",
-    );
+  socket.onerror = () => {
+    if (ws === socket)
+      status("Cannot reach the host. Check the address, Wi-Fi, and firewall.");
+  };
 }
 function setSharedMovie(movie) {
   if (!movie && !sharedMovie) return;
@@ -199,6 +227,7 @@ function setSharedMovie(movie) {
   objectURL = undefined;
   $("file").value = "";
   $("file").disabled = !!movie;
+  $("localPicker").hidden = !!movie || desktopHost;
   if (movie) {
     $("media").textContent = "Streaming: " + movie.name;
     v.src = movie.url;
@@ -288,7 +317,9 @@ $("file").onchange = () => {
 v.onloadedmetadata = () => {
   const f = sharedMovie || $("file").files[0];
   if (!f) return;
+  if (!Number.isFinite(v.duration) || v.duration <= 0) return;
   media = { size: f.size, duration: v.duration };
+  updateMovieControls();
   if (sharedMovie && state && !state.playing) alignPosition(localTarget());
   $("media").textContent =
     `${sharedMovie ? "Streaming: " : ""}${f.name} · ${v.duration.toFixed(1)} seconds`;
@@ -313,6 +344,7 @@ $("prepare").onclick = async () => {
   const source = v.src;
   const socket = ws;
   const wasConnected = connected;
+  $("prepare").disabled = true;
   try {
     await v.play();
     if (source !== v.src || socket !== ws || wasConnected !== connected) return;
@@ -324,6 +356,7 @@ $("prepare").onclick = async () => {
     status("This screen is prepared. Parent can start when everyone is ready.");
   } catch (err) {
     if (source !== v.src || socket !== ws || wasConnected !== connected) return;
+    updateMovieControls();
     status("Playback was blocked: " + err.message);
   }
 };
@@ -331,7 +364,8 @@ $("create").onclick = () => {
   creds = null;
   connect(true);
 };
-$("join").onclick = () => {
+$("joinForm").onsubmit = (event) => {
+  event.preventDefault();
   creds = { code: $("code").value };
   connect();
 };
@@ -341,13 +375,45 @@ const canPauseMovie = () =>
   canControlMovie() || (connected && viewerPause && state?.playing);
 function updateMovieControls() {
   const parent = !!canControlMovie();
-  $("play").disabled = $("seek").disabled = !parent;
+  const readyCount = peers.filter((peer) => peer.online && peer.ready).length;
+  const allReady = peers.length > 0 && readyCount === peers.length;
+  const isPlaying = connected && state?.playing;
+  $("roomState").textContent = connected
+    ? `Room ${creds.code} · ${parent ? "Hosting" : "Joined"}`
+    : "Choose how to connect";
+  $("roomState").classList.toggle("complete", connected);
+  $("pairing").hidden = !connected;
+  $("localPicker").hidden = !!sharedMovie || desktopHost;
+  $("create").hidden = connected || desktopHost;
+  $("joinForm").hidden = connected || desktopJoin;
+  $("hostMovie").hidden = !desktopHost;
+  $("hostMovie").textContent = connected ? "Host a new movie" : "Host a movie";
+  $("remoteHost").hidden = connected || !desktopJoin;
+  $("emptyRoster").hidden = connected;
+  $("players").hidden = !connected;
+  $("readiness").textContent = connected
+    ? `${readyCount} of ${peers.length} ready`
+    : "Connect a room to see who’s ready";
+  $("readiness").classList.toggle("complete", connected && allReady);
+  $("prepare").disabled = !connected || !media || prepared;
+  $("prepare").textContent = prepared
+    ? "This screen is ready"
+    : "Prepare this screen";
+  $("play").hidden = connected && !parent;
+  $("play").disabled = !parent || (!isPlaying && (!prepared || !allReady));
+  $("play").textContent = isPlaying
+    ? "Pause Movie"
+    : state?.position > 0
+      ? "Resume Movie"
+      : "Start Movie";
+  $("seek").disabled = !parent;
   $("pause").disabled = !canPauseMovie();
   $("viewerPauseSetting").hidden = !parent;
   $("viewerPause").checked = viewerPause;
   for (const id of ["movieRewind", "movieForward"]) $(id).hidden = !parent;
   $("movieToggle").hidden = !parent && !canPauseMovie();
-  $("movieToggle").textContent = state?.playing ? "Pause" : "Play";
+  $("movieToggle").disabled = parent && !isPlaying && $("play").disabled;
+  $("movieToggle").textContent = isPlaying ? "Pause" : "Play";
 }
 function commandMovie(action, position) {
   if (action === "pause" ? canPauseMovie() : canControlMovie())
@@ -362,7 +428,7 @@ function skipMovie(seconds) {
 }
 $("viewerPause").onchange = () =>
   send({ type: "viewer-pause", allowed: $("viewerPause").checked });
-$("play").onclick = () => commandMovie("play");
+$("play").onclick = () => commandMovie(state?.playing ? "pause" : "play");
 $("pause").onclick = () => commandMovie("pause");
 $("seek").onclick = () => commandMovie("seek", Number($("position").value));
 $("movieToggle").onclick = () =>
@@ -627,10 +693,37 @@ window.addEventListener("message", (event) => {
     else if (timingRevision > 0) timingPort.postMessage(String(timingDelayMs));
   };
 });
-const invitedCode = new URLSearchParams(location.search).get("room");
+const desktop = window.backseatDesktop;
+const desktopHost = !!desktop?.hostMovie;
+const desktopJoin = !!desktop?.joinHost;
+if (desktopHost) {
+  $("hostMovie").onclick = async () => {
+    $("hostMovie").disabled = true;
+    try {
+      const error = await desktop.hostMovie();
+      if (error) status(error);
+    } catch {
+      status("Could not open the movie picker.");
+    } finally {
+      $("hostMovie").disabled = false;
+    }
+  };
+}
+if (desktopJoin)
+  $("remoteHost").onclick = () => desktop.joinHost().catch(() => {});
+updateMovieControls();
+
+const params = new URLSearchParams(location.search);
+const launch = new URLSearchParams(location.hash.slice(1)).get("launch");
+const invitedCode = params.get("room");
 if (/^\d{6}$/.test(invitedCode || "")) {
   history.replaceState(null, "", location.pathname);
   if (creds?.code !== invitedCode) creds = { code: invitedCode };
   $("code").value = invitedCode;
 }
-if (creds) connect();
+if (launch && location.hostname === "127.0.0.1") {
+  history.replaceState(null, "", location.pathname);
+  creds = null;
+  sessionStorage.removeItem("pair");
+  connect(true, launch === "android" ? undefined : launch);
+} else if (creds) connect();

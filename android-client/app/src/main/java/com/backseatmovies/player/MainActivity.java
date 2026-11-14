@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
     private WebMessagePort timingPort;
     private int hostingPort;
     private boolean setupVisible = true;
+    private boolean pageFailed;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -102,8 +103,11 @@ public final class MainActivity extends Activity {
 
         hotspot = new OfflineHotspot(this);
         setupToggle = new Button(this);
-        setupToggle.setText("Hide connection controls");
-        content.addView(setupToggle);
+        setupToggle.setText("Hide connection settings");
+        LinearLayout shortcuts = new LinearLayout(this);
+        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
+        content.addView(shortcuts);
+        shortcuts.addView(setupToggle);
         setupToggle.setOnClickListener(v -> setSetupVisible(!setupVisible));
         ScrollView setupScroll = new ScrollView(this);
         setupPanel = setupScroll;
@@ -128,7 +132,7 @@ public final class MainActivity extends Activity {
 
         address = new EditText(this);
         address.setSingleLine(true);
-        address.setHint("http://192.168.1.50:8787");
+        address.setHint("Host address or room link");
         address.setTextColor(getColor(R.color.brand_text_primary));
         address.setHintTextColor(getColor(R.color.brand_text_secondary));
         address.setText(getPreferences(MODE_PRIVATE).getString(URL_KEY, ""));
@@ -136,7 +140,7 @@ public final class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         connect = new Button(this);
-        connect.setText("Connect to host");
+        connect.setText("Join another host");
         connect.setTextColor(getColor(R.color.brand_navy));
         connect.setBackgroundTintList(ColorStateList.valueOf(getColor(R.color.brand_accent)));
         setup.addView(connect);
@@ -144,7 +148,7 @@ public final class MainActivity extends Activity {
 
         hostButton = new Button(this);
         hostButton.setText("Host local movie");
-        setup.addView(hostButton);
+        setup.addView(hostButton, setup.indexOfChild(address));
         hostButton.setOnClickListener(v -> {
             if (localHost != null) {
                 stopHosting();
@@ -183,7 +187,7 @@ public final class MainActivity extends Activity {
         inviteButton = new Button(this);
         inviteButton.setText("Show room QR");
         inviteButton.setVisibility(View.GONE);
-        setup.addView(inviteButton);
+        shortcuts.addView(inviteButton);
         inviteButton.setOnClickListener(v -> showInvite());
 
         hotspotButton = new Button(this);
@@ -214,20 +218,24 @@ public final class MainActivity extends Activity {
                 return connectedOrigin == null || !connectedOrigin.equals(requestedOrigin);
             }
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                pageFailed = false;
+            }
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request,
                                         android.webkit.WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    pageFailed = true;
+                    setSetupVisible(true);
                     status.setText("Unable to reach the companion. Check address, Wi-Fi and firewall.");
                 }
             }
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (connectedOrigin == null || !connectedOrigin.equals(originOf(url))) return;
+                if (pageFailed || connectedOrigin == null || !connectedOrigin.equals(originOf(url))) return;
                 connectTimingPreferences(view);
                 status.setText(localHost != null ? hostAddresses : "Host address: " + connectedOrigin);
-                if (getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
-                    setSetupVisible(false);
-                }
+                setSetupVisible(false);
             }
         });
         player.setWebChromeClient(new WebChromeClient() {
@@ -308,6 +316,7 @@ public final class MainActivity extends Activity {
                 loadAsset(assets, "sync.mjs", "text/javascript");
                 loadAsset(assets, "vendor/NoSleep.min.js", "text/javascript");
                 loadAsset(assets, "icon.svg", "image/svg+xml");
+                loadAsset(assets, "brand.png", "image/png");
                 loadAsset(assets, "manifest.webmanifest", "application/manifest+json");
                 loadAsset(assets, "sw.js", "text/javascript");
                 candidate = new LocalHost(movie, assets, SystemClock::elapsedRealtime);
@@ -329,7 +338,7 @@ public final class MainActivity extends Activity {
                     hostButton.setEnabled(true);
                     status.setText(hostAddresses);
                     connectedOrigin = "http://127.0.0.1:" + port;
-                    player.loadUrl(connectedOrigin);
+                    player.loadUrl(connectedOrigin + "/#launch=android");
                 });
             } catch (Exception failure) {
                 if (candidate != null) candidate.close();
@@ -367,19 +376,20 @@ public final class MainActivity extends Activity {
         hostButton.setText("Host local movie");
         connect.setEnabled(true);
         player.loadUrl("about:blank");
+        setSetupVisible(true);
         status.setText("Hosting stopped.");
     }
 
     private void setSetupVisible(boolean visible) {
         setupVisible = visible;
         setupPanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-        setupToggle.setText(visible ? "Hide connection controls" : "Show connection controls");
+        setupToggle.setText(visible ? "Hide connection settings" : "Connection settings");
     }
 
     private void updateSetupForOrientation(Configuration configuration) {
         boolean landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE;
         setupPanel.getLayoutParams().height = dp(landscape ? 126 : 230);
-        setSetupVisible(!landscape || connectedOrigin == null);
+        setSetupVisible(connectedOrigin == null);
     }
 
     @Override public void onConfigurationChanged(Configuration configuration) {

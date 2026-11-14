@@ -23,7 +23,11 @@ export function parseClientMessage(raw) {
         (message.create ||
           (typeof message.code === "string" && /^\d{6}$/.test(message.code))) &&
         (message.name === undefined || typeof message.name === "string") &&
-        (message.token === undefined || typeof message.token === "string")
+        (message.token === undefined || typeof message.token === "string") &&
+        (message.launch === undefined ||
+          (message.create === true &&
+            typeof message.launch === "string" &&
+            /^[a-f0-9]{48}$/.test(message.launch)))
       )
         return message;
       throw new MessageError("Enter a six-digit room code to join");

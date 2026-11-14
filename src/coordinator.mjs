@@ -6,6 +6,7 @@ import { MessageError, parseClientMessage } from "./protocol.mjs";
 export function createCoordinator({
   now = () => performance.now(),
   sharedMovie = null,
+  takeLaunchMovie = () => null,
 } = {}) {
   const rooms = new Map();
   const send = (peer, msg) => peer?.send({ v: VERSION, ...msg });
@@ -57,13 +58,16 @@ export function createCoordinator({
           if (m.type !== "hello") return fail("Pair first");
           if (m.create) {
             if (rooms.size >= 100) return fail("Session limit reached");
+            const movie = m.launch ? takeLaunchMovie(m.launch) : sharedMovie;
+            if (m.launch && !movie)
+              return fail("Movie selection expired. Choose the file again.");
             let code;
             do {
               code = String(randomInt(100000, 1000000));
             } while (rooms.has(code));
             room = {
               code,
-              movie: sharedMovie,
+              movie,
               members: new Map(),
               host: null,
               viewerPause: false,

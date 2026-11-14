@@ -95,6 +95,7 @@ try {
     c.setDefaultTimeout(12000);
     c.on("pageerror", (e) => errors.push(e.message));
     await c.goto(`http://127.0.0.1:${app.server.address().port}`);
+    await c.locator("#playbackOptions summary").click();
     assert.equal(await c.locator("#wakeFallback").isVisible(), true);
     await c.locator("#wakeFallback").click();
     assert.match(
@@ -143,6 +144,7 @@ try {
   }
   console.log("Files loaded");
   const [a, b] = pages;
+  await b.locator("#playbackOptions summary").click();
   assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);
   await b.locator("#fullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement?.id === "screen");
@@ -183,7 +185,25 @@ try {
       );
     }
   }
+  await b.setViewportSize({ width: 390, height: 740 });
+  assert.equal(await a.locator("#play").isDisabled(), true);
+  const setupFits = await b.locator(".setup").evaluate((setup) => {
+    const { bottom } = setup.getBoundingClientRect();
+    return (
+      bottom <= innerHeight &&
+      document.documentElement.scrollWidth <= innerWidth
+    );
+  });
+  assert.equal(
+    setupFits,
+    true,
+    "Mobile setup and its actions fit above playback",
+  );
   for (const p of pages) await p.locator("#prepare").click();
+  await a.waitForFunction(
+    () => document.querySelector("#readiness").textContent === "2 of 2 ready",
+  );
+  assert.equal(await b.locator("#play").isVisible(), false);
   console.log("Prepared");
   await a.waitForFunction(() =>
     [...document.querySelectorAll("#players li")].every((x) =>
@@ -252,6 +272,7 @@ try {
   await a.locator("#exitFullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement === null);
   console.log("Parent fullscreen controls coordinate both screens");
+  await a.locator("#playbackOptions summary").click();
   await a.locator("#viewerPause").check();
   await b.locator("#screen").click({ position: { x: 30, y: 30 } });
   await b.locator("#movieToggle").waitFor({ state: "visible" });
@@ -267,7 +288,7 @@ try {
   assert.equal(await b.locator("#movieToggle").isVisible(), false);
   console.log("Parent can grant and revoke viewer pause");
 
-  await b.locator("#prepare").click();
+  assert.equal(await b.locator("#prepare").isDisabled(), true);
   assert.equal(await b.locator("video").evaluate((v) => v.paused), false);
   await a.getByText("Fine-tune this screen", { exact: true }).click();
   await a.locator("#timing").fill("250");

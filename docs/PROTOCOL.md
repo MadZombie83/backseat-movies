@@ -28,3 +28,5 @@ The optional `sharedMovie` descriptor contains `{name,size,url}`. Its URL is rel
 Parent clients can send `{v:1,type:"remove-screen",id}` to remove a disconnected viewer from their room. The server rejects removal of the parent or a connected viewer. The removed screen must join again by room code.
 
 Parent clients can send `{v:1,type:"viewer-pause",allowed:true}` to grant viewers pause permission for the current room. It defaults to false. State messages carry the permission as `viewerPause`. An authorized viewer pause uses the coordinator’s current position, regardless of the client’s supplied playhead.
+
+The desktop picker gives the local player a short-lived, single-use launch token. The optional `launch` field on a create `hello` consumes that token and sets the room source. Viewers still join by code and receive separate stream URLs. The selected file path stays in the desktop process.

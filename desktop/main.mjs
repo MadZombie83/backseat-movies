@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { openSharedMovie } from "./src/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { normalizeDelay } from "./public/sync.mjs";
 import { join as joinPath } from "node:path";
@@ -13,6 +15,8 @@ let coordinator;
 let joinWindow;
 let playerOrigin = LOOPBACK;
 let joining = false;
+let pendingMovie;
+let choosingMovie = false;
 
 function localAddresses() {
   const urls = new Set();
@@ -41,7 +45,15 @@ async function startCoordinator() {
   if (coordinator) return;
   if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
     throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
-  const { server } = createApp({ sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE });
+  const { server } = createApp({
+    sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE,
+    takeLaunchMovie(token) {
+      if (pendingMovie?.token !== token) return null;
+      const { movie, expiresAt } = pendingMovie;
+      pendingMovie = undefined;
+      return Date.now() < expiresAt ? movie : null;
+    },
+  });
   try {
     await new Promise((resolve, reject) => {
       const onError = (error) => reject(error);
@@ -122,6 +134,44 @@ ipcMain.handle("backseat:join-host", async (event, address) => {
     joining = false;
   }
 });
+function isLocalPlayer(event) {
+  return event.sender === window?.webContents
+    && event.senderFrame === window.webContents.mainFrame
+    && new URL(event.senderFrame.url).origin === LOOPBACK
+    && playerOrigin === LOOPBACK;
+}
+ipcMain.handle("backseat:addresses", (event) =>
+  isLocalPlayer(event) ? localAddresses() : []);
+ipcMain.handle("backseat:open-join", (event) => {
+  if (isLocalPlayer(event)) openJoinDialog();
+});
+ipcMain.handle("backseat:host-movie", async (event) => {
+  if (!isLocalPlayer(event) || choosingMovie) return "";
+  choosingMovie = true;
+  try {
+    const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+      title: "Choose a movie to host",
+      properties: ["openFile"],
+      filters: [{ name: "Video files", extensions: ["mp4", "m4v", "webm", "mov", "mkv"] }],
+    });
+    if (canceled || window.isDestroyed() || !isLocalPlayer(event)) return "";
+    const movie = openSharedMovie(filePaths[0]);
+    if (!movie) return "Choose a video file to host.";
+    const token = randomBytes(24).toString("hex");
+    pendingMovie = { token, movie, expiresAt: Date.now() + 30000 };
+    try {
+      await window.loadURL(`${LOOPBACK}/?host=local#launch=${token}`);
+    } catch (error) {
+      if (pendingMovie?.token === token) pendingMovie = undefined;
+      throw error;
+    }
+    return "";
+  } catch {
+    return "Could not host this movie. Choose a readable video saved on this computer.";
+  } finally {
+    choosingMovie = false;
+  }
+});
 ipcMain.handle("backseat:timing", (event, value) => {
   if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame
       || new URL(event.senderFrame.url).origin !== playerOrigin) return null;
@@ -154,7 +204,7 @@ async function openApp() {
       preload: joinPath(app.getAppPath(), "player-preload.cjs")
     }
   });
-  // Only the selected local host can supply the player. It has no IPC bridge.
+  // The main-frame and origin checks protect the local hosting IPC.
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   const restrictNavigation = (event) => {
     try {

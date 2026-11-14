@@ -104,3 +104,29 @@ test("parent can grant and revoke viewer pause without giving up the timeline", 
   assert.equal(status().viewerPause, false);
   assert.equal(status().state.playing, true);
 });
+
+test("a desktop file selection applies only to the room created with its launch token", () => {
+  const token = "a".repeat(48);
+  const movie = { name: "Chosen.mp4", size: 600 };
+  let pending = movie;
+  const coordinator = createCoordinator({
+    takeLaunchMovie(key) {
+      if (key !== token) return null;
+      const result = pending;
+      pending = null;
+      return result;
+    },
+  });
+  const ordinary = screen(coordinator, { create: true });
+  assert.equal(ordinary.latest("welcome").sharedMovie, undefined);
+  const parent = screen(coordinator, { create: true, launch: token });
+  assert.equal(parent.latest("welcome").sharedMovie.name, movie.name);
+  const viewer = screen(coordinator, { code: parent.latest("welcome").code });
+  assert.equal(viewer.latest("welcome").sharedMovie.name, movie.name);
+  assert.notEqual(
+    viewer.latest("welcome").sharedMovie.url,
+    parent.latest("welcome").sharedMovie.url,
+  );
+  const replay = screen(coordinator, { create: true, launch: token });
+  assert.match(replay.latest("error").message, /selection expired/);
+});
