@@ -327,8 +327,9 @@ ipcMain.handle("backseat:timing", (event, value) => {
   writeFileSync(path, JSON.stringify(normalizeDelay(value)));
   return null;
 });
-function openHelp() {
+function openHelp(topic = "") {
   if (helpWindow && !helpWindow.isDestroyed()) {
+    if (topic) void helpWindow.loadFile(joinPath(app.getAppPath(), "public", "help.html"), { hash: topic });
     helpWindow.focus();
     return;
   }
@@ -344,7 +345,7 @@ function openHelp() {
   guide.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   guide.webContents.on("will-navigate", (event) => event.preventDefault());
   guide.on("closed", () => { helpWindow = undefined; });
-  void guide.loadFile(joinPath(app.getAppPath(), "public", "help.html"));
+  void guide.loadFile(joinPath(app.getAppPath(), "public", "help.html"), { hash: topic });
 }
 async function openApp() {
   window = new BrowserWindow({
@@ -397,8 +398,11 @@ async function openApp() {
       ]
     },
     { label: "View", submenu: [ { role: "togglefullscreen" }, { role: "toggleDevTools" } ] },
+    { label: "About", submenu: [
+      { label: "Legal & Trademarks", click: () => openHelp("legal") }
+    ] },
     { label: "Help", submenu: [
-      { label: "Backseat Movies Help", accelerator: "F1", click: openHelp }
+      { label: "Backseat Movies Help", accelerator: "F1", click: () => openHelp() }
     ] }
   ]));
   try {

@@ -36,7 +36,20 @@ server and the Galaxy and Fire HD 10s before relying on the preview for
 a trip. Test a denied download and cancellation as well as offline playback.
 
 Plex and Plex Media Server are trademarks of Plex, Inc. Backseat Movies
-is an independent application. [Plex trademark guidelines][marks]
+is independently developed and is not affiliated with or endorsed by Plex.
+See **About → Legal & Trademarks** on desktop, **Help → About → Legal &
+Trademarks** on Android/Fire OS, or **Legal & Trademarks** in browser Help.
+
+The optional source button uses the plain text label **Plex** with Backseat
+Movies styling. The published trademark guidelines describe compatibility
+advertising and links, and do not clearly grant permission to use the Plex
+icon as a source-selection control. The official [brand portal][brand] is
+the source for artwork and identity specifications. Its clear-space
+measurement could not be verified. The app ships no Plex artwork.
+If Plex confirms this use, select the approved dark-background variant
+and verify its minimum clear space, proportions, and colors before inclusion.
+[Plex trademark guidelines][marks]
 
 [downloads]: https://support.plex.tv/articles/downloads-overview/
+[brand]: https://brand.plex.tv/
 [marks]: https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/

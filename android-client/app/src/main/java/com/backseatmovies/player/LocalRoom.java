@@ -101,12 +101,12 @@ final class LocalRoom {
                             break;
                         case "buffer":
                             member.ready = false;
-                            pause("A screen is buffering; wait until ready, then parent presses Play", now);
+                            pause("A screen is buffering; wait until ready, then the host presses Play", now);
                             broadcast();
                             break;
                         case "viewer-pause":
                             if (!member.id.equals(host)) {
-                                error("Only the parent can change viewer pause permission.");
+                                error("Only the host can change viewer pause permission.");
                             } else if (message.opt("allowed") instanceof Boolean) {
                                 viewerPause = message.getBoolean("allowed");
                                 broadcast();
@@ -178,7 +178,7 @@ final class LocalRoom {
             if (previous != null) previous.close();
             member.ready = false;
             member.streamToken = token(24);
-            pause("A screen joined; prepare it, then parent presses Play", now);
+            pause("A screen joined; prepare it, then the host presses Play", now);
             peer.send(json("v", 1, "type", "welcome", "id", member.id, "token", member.token, "code", code,
                     "sharedMovie", json("name", movieName, "size", movieSize,
                     "url", "/stream/" + code + "/" + member.streamToken)));
@@ -187,7 +187,7 @@ final class LocalRoom {
 
         private void removeScreen(String id) {
             if (!member.id.equals(host)) {
-                error("Only the parent can remove a screen.");
+                error("Only the host can remove a screen.");
                 return;
             }
             Member screen = members.get(id);
@@ -209,7 +209,7 @@ final class LocalRoom {
             }
             if (!member.id.equals(host)) {
                 if (!viewerPause || !"pause".equals(action)) {
-                    error("Only the parent screen controls playback");
+                    error("Only the host screen controls playback");
                 } else if (playing) {
                     pause(member.name + " paused playback", now);
                     broadcast();

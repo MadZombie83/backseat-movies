@@ -84,7 +84,7 @@ h2 {
   font-size: 1.2rem;
   margin: 0 0 12px;
 }
-.setup h2 {
+#setupTitle {
   font-size: 1.45rem;
 }
 h3 {
@@ -363,7 +363,7 @@ video {
   .step {
     padding: 8px;
   }
-  .setup h2 {
+  #setupTitle {
     font-size: 1.23rem;
   }
 }
@@ -372,4 +372,11 @@ video {
   margin-inline-start: auto;
   color: var(--blue);
   padding: 0.65rem 0.3rem;
+}
+
+#setupPanel[open] > summary {
+  margin-bottom: 12px;
+}
+#setupPanel:not([open]) + #status {
+  margin-bottom: 0;
 }

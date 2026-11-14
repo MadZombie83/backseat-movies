@@ -3,6 +3,7 @@ import {
   VERSION,
   clockSample,
   bestClock,
+  estimateClockOffset,
   targetTime,
   correction,
   normalizeDelay,
@@ -61,6 +62,7 @@ const send = (m) => {
 };
 const ready = () => {
   updateMovieControls();
+  if (!prepared) $("setupPanel").open = true;
   send({ type: "ready", ready: prepared, media });
   display.refresh();
 };
@@ -70,6 +72,7 @@ function save() {
 function connect(create = false, launch) {
   if (ws) ws.close();
   connected = false;
+  $("setupPanel").open = true;
   peers = [];
   seq = -1;
   state = undefined;
@@ -139,7 +142,11 @@ function connect(create = false, launch) {
       lastPong = performance.now();
       samples.push(clockSample(m.t0, m.server, lastPong));
       samples = samples.slice(-20);
-      offset = bestClock(samples).offset;
+      const estimate = estimateClockOffset(samples);
+      offset =
+        samples.length < 4 || !state?.playing
+          ? estimate
+          : offset + Math.max(-5, Math.min(5, estimate - offset));
     }
     if (m.type === "state") {
       host = m.host;
@@ -149,10 +156,10 @@ function connect(create = false, launch) {
         ...m.players.map((p) => {
           const li = document.createElement("li");
           const name = document.createElement("strong");
-          name.textContent = `${p.name}${p.id === id ? " (this screen)" : ""}${p.id === host ? " · parent" : ""}`;
+          name.textContent = `${p.name}${p.id === id ? " (You)" : ""}${p.id === host ? " · Host" : ""}`;
           const readiness = document.createElement("span");
           readiness.classList.toggle("complete", p.online && p.ready);
-          readiness.textContent = ` · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          readiness.textContent = ` · ${p.online ? (p.ready ? "ready" : "not ready") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
           li.append(name, readiness);
           if (id === host && !p.online && p.id !== host) {
             const remove = document.createElement("button");
@@ -202,6 +209,7 @@ function connect(create = false, launch) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    $("setupPanel").open = true;
     prepared = false;
     updateMovieControls();
     display.refresh();
@@ -281,13 +289,15 @@ async function applyPlay() {
         });
       else {
         prepared = false;
+        $("setupPanel").open = true;
         send({ type: "buffer" });
         setTimeout(recoverReadiness, 700);
       }
-      status("Playback was interrupted. Parent can retry Play.");
+      status("Playback was interrupted. The host can press Play again.");
       return;
     }
     prepared = false;
+    $("setupPanel").open = true;
     if (err.name === "NotAllowedError") {
       playbackAuthorized = false;
       autoplayBlocked = true;
@@ -337,9 +347,7 @@ v.onerror = () => {
 };
 $("prepare").onclick = async () => {
   if (state?.playing && prepared)
-    return status(
-      "This screen is already playing. Use the parent controls to pause.",
-    );
+    return status("This screen is already playing. Ask the host to pause.");
   if (!media) return status("Select a playable movie first.");
   const source = v.src;
   const socket = ws;
@@ -353,7 +361,15 @@ $("prepare").onclick = async () => {
     playbackAuthorized = true;
     autoplayBlocked = false;
     ready();
-    status("This screen is prepared. Parent can start when everyone is ready.");
+    if (!canControlMovie()) {
+      $("setupPanel").open = false;
+      $("setupTitle").focus({ preventScroll: true });
+    }
+    status(
+      canControlMovie()
+        ? "You’re ready. Start the movie when everyone is ready."
+        : "You’re ready. Wait for the host to start the movie.",
+    );
   } catch (err) {
     if (source !== v.src || socket !== ws || wasConnected !== connected) return;
     updateMovieControls();
@@ -381,10 +397,14 @@ function updateMovieControls() {
   $("roomState").textContent = connected
     ? `Room ${creds.code} · ${parent ? "Hosting" : "Joined"}`
     : "Choose how to connect";
+  $("setupTitle").textContent = connected
+    ? `Room ${creds.code} · ${parent ? "You’re the host" : prepared ? "You’re ready" : "Get ready"}`
+    : "Room setup";
   $("roomState").classList.toggle("complete", connected);
   $("pairing").hidden = !connected;
-  $("localPicker").hidden = !!sharedMovie || desktopHost;
-  $("create").hidden = connected || desktopHost;
+  const nativeRoom = document.body.dataset.roomHost === "native";
+  $("localPicker").hidden = !!sharedMovie || desktopHost || nativeRoom;
+  $("create").hidden = connected || desktopHost || nativeRoom;
   $("joinForm").hidden = connected || desktopJoin;
   $("hostMovie").hidden = !desktopHost;
   $("hostMovie").textContent = connected ? "Host a new movie" : "Host a movie";
@@ -399,14 +419,16 @@ function updateMovieControls() {
   $("prepare").textContent = prepared
     ? "This screen is ready"
     : "Prepare this screen";
-  $("play").hidden = connected && !parent;
+  $("play").hidden = !parent;
   $("play").disabled = !parent || (!isPlaying && (!prepared || !allReady));
   $("play").textContent = isPlaying
     ? "Pause Movie"
     : state?.position > 0
       ? "Resume Movie"
       : "Start Movie";
+  $("seek").hidden = $("seekPosition").hidden = !parent;
   $("seek").disabled = !parent;
+  $("pause").hidden = !canPauseMovie();
   $("pause").disabled = !canPauseMovie();
   $("viewerPauseSetting").hidden = !parent;
   $("viewerPause").checked = viewerPause;
@@ -507,7 +529,7 @@ function recoverReadiness() {
   ) {
     prepared = true;
     ready();
-    status("This screen is ready again. Parent can press Play.");
+    status("You’re ready again. The host can press Play.");
   }
 }
 v.oncanplay = recoverReadiness;

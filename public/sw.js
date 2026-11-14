@@ -1,4 +1,4 @@
-const CACHE = "backseat-shell-v10";
+const CACHE = "backseat-shell-v11";
 const SHELL = [
   "/",
   "/index.html",
@@ -11,6 +11,8 @@ const SHELL = [
   "/style.css",
   "/manifest.webmanifest",
   "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
   "/brand.png",
 ];
 self.addEventListener("install", (e) =>

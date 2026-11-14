@@ -22,64 +22,68 @@
       </header>
       <div class="dashboard">
         <section class="setup" aria-labelledby="setupTitle">
-          <h2 id="setupTitle">Start a movie</h2>
-          <div class="step">
-            <div class="step-label">
-              <h3>Room</h3>
-              <span id="roomState">Choose how to connect</span>
+          <details id="setupPanel" open>
+            <summary id="setupTitle">Room setup</summary>
+            <div class="step">
+              <div class="step-label">
+                <h3>Room</h3>
+                <span id="roomState">Choose how to connect</span>
+              </div>
+              <div class="room-actions">
+                <button id="hostMovie" hidden>Host a movie</button>
+                <button id="remoteHost" hidden>Join another host</button>
+              </div>
+              <form id="joinForm" class="join-row">
+                <label class="sr-only" for="code">Room code</label>
+                <input
+                  id="code"
+                  inputmode="numeric"
+                  pattern="[0-9]{6}"
+                  maxlength="6"
+                  required
+                  placeholder="Room code"
+                />
+                <button id="join" type="submit">Join room</button>
+              </form>
+              <p id="pairing" hidden></p>
+              <details id="roomDetails">
+                <summary>Room options</summary>
+                <button id="create" hidden>Create room</button>
+                <label
+                  >Screen name
+                  <input id="name" maxlength="30" value="Family screen"
+                /></label>
+              </details>
             </div>
-            <div class="room-actions">
-              <button id="hostMovie" hidden>Host a movie</button>
-              <button id="create">Create room</button>
-              <button id="remoteHost" hidden>Join another host</button>
+            <div class="step movie-step">
+              <div class="step-label">
+                <h3>Movie</h3>
+                <span id="media">No movie selected</span>
+              </div>
+              <button id="plexSource" hidden>Plex</button>
+              <label id="localPicker" class="file-picker">
+                <span>Choose file</span>
+                <input
+                  id="file"
+                  type="file"
+                  accept="video/*,.mkv"
+                  aria-label="Choose local movie"
+                />
+              </label>
             </div>
-            <form id="joinForm" class="join-row">
-              <label class="sr-only" for="code">Room code</label>
-              <input
-                id="code"
-                inputmode="numeric"
-                pattern="[0-9]{6}"
-                maxlength="6"
-                required
-                placeholder="Room code"
-              />
-              <button id="join" type="submit">Join room</button>
-            </form>
-            <p id="pairing" hidden></p>
-            <details id="roomDetails">
-              <summary>Screen name</summary>
-              <label
-                >Screen name
-                <input id="name" maxlength="30" value="Family screen"
-              /></label>
-            </details>
-          </div>
-          <div class="step movie-step">
-            <div class="step-label">
-              <h3>Movie</h3>
-              <span id="media">No movie selected</span>
+            <div class="step device-step">
+              <div class="step-label">
+                <h3>Devices</h3>
+                <span id="readiness">Connect a room to see who’s ready</span>
+              </div>
+              <button id="prepare">Prepare this screen</button>
             </div>
-            <button id="plexSource" hidden>Plex</button>
-            <label id="localPicker" class="file-picker">
-              <span>Choose file</span>
-              <input
-                id="file"
-                type="file"
-                accept="video/*,.mkv"
-                aria-label="Choose local movie"
-              />
-            </label>
-          </div>
-          <div class="step device-step">
-            <div class="step-label">
-              <h3>Devices</h3>
-              <span id="readiness">Connect a room to see who’s ready</span>
-            </div>
-            <button id="prepare">Prepare this screen</button>
-          </div>
-          <button class="primary" id="play" disabled>Start Movie</button>
+            <button class="primary" id="play" disabled hidden>
+              Start Movie
+            </button>
+          </details>
           <p id="status" role="status">
-            Create a room or join one with its code.
+            Enter the room code to join the movie.
           </p>
         </section>
         <div class="sidebar">
@@ -166,7 +170,7 @@
               >
             </div>
             <button id="pause" disabled>Pause everyone</button
-            ><label
+            ><label id="seekPosition"
               >Jump to seconds
               <input id="position" type="number" min="0" value="0" /></label
             ><button id="seek" disabled>Seek together</button>

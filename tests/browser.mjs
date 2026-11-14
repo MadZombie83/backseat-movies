@@ -104,6 +104,7 @@ try {
     );
     await c.locator("#file").setInputFiles(movie);
     await c.waitForFunction(() => document.querySelector("video").duration > 0);
+    await c.locator("#roomDetails summary").click();
     await c.locator("#create").click();
     await c.waitForFunction(
       () => document.querySelector("#players").children.length === 1,
@@ -161,6 +162,7 @@ try {
     "Real browser fullscreen enter/exit and unsupported wake-lock fallback passed",
   );
 
+  await a.locator("#roomDetails summary").click();
   await a.locator("#create").click();
   await a.waitForFunction(
     () => document.querySelector("#code").value.length === 6,
@@ -204,10 +206,12 @@ try {
     () => document.querySelector("#readiness").textContent === "2 of 2 ready",
   );
   assert.equal(await b.locator("#play").isVisible(), false);
-  console.log("Prepared");
+  assert.equal(await b.locator("#setupPanel").getAttribute("open"), null);
+  assert.equal(await b.locator("#seek").isVisible(), false);
+  console.log("Prepared and viewer setup collapsed");
   await a.waitForFunction(() =>
     [...document.querySelectorAll("#players li")].every((x) =>
-      x.textContent.includes("prepared"),
+      x.textContent.includes(" · ready"),
     ),
   );
   await a.locator("#play").click();
@@ -410,7 +414,7 @@ try {
     (await a.locator("#players").innerText())
       .split("\n")
       .filter(Boolean)
-      .every((line) => line.includes(" · prepared")),
+      .every((line) => line.includes(" · ready")),
   );
   await a.locator("#play").click();
   for (const page of pages)
@@ -438,12 +442,12 @@ try {
   await a.waitForFunction(() =>
     document
       .querySelector("#players")
-      .textContent.includes("needs preparation"),
+      .textContent.includes("not ready"),
   );
   await b.locator("#prepare").click();
   await a.waitForFunction(() =>
     [...document.querySelectorAll("#players li")].every((li) =>
-      li.textContent.includes(" · prepared"),
+      li.textContent.includes(" · ready"),
     ),
   );
   console.log("Genuine autoplay denial still requires preparation");
@@ -463,7 +467,7 @@ try {
     await p.waitForFunction(() => document.querySelector("video").paused);
   await a.waitForFunction(() =>
     [...document.querySelectorAll("#players li")].every((li) =>
-      li.textContent.includes(" · prepared"),
+      li.textContent.includes(" · ready"),
     ),
   );
   await a.locator("#play").click();

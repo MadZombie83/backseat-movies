@@ -12,8 +12,8 @@ android {
         applicationId 'com.backseatmovies.player'
         minSdk 26
         targetSdk 33
-        versionCode 12
-        versionName '1.0.10-preview'
+        versionCode 13
+        versionName '1.0.11-preview'
     }
 
     buildTypes {

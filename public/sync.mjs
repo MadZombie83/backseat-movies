@@ -5,6 +5,16 @@ export function clockSample(t0, server, t1) {
 export function bestClock(samples) {
   return samples.reduce((a, b) => (!a || b.rtt < a.rtt ? b : a), null);
 }
+// Use the median offset of the fastest replies to limit the effect of
+// one asymmetric network delay. During startup one sample is enough.
+export function estimateClockOffset(samples) {
+  const offsets = [...samples]
+    .sort((a, b) => a.rtt - b.rtt)
+    .slice(0, samples.length >= 3 ? 3 : 1)
+    .map((sample) => sample.offset)
+    .sort((a, b) => a - b);
+  return offsets[Math.floor(offsets.length / 2)] ?? 0;
+}
 export function targetTime(state, now) {
   return Math.max(
     0,
@@ -29,8 +39,7 @@ export function correction(drift) {
   const magnitude = Math.abs(drift);
   if (magnitude > 0.65) return { seek: true, rate: 1 };
   if (magnitude <= 0.01) return { seek: false, rate: 1 };
-  const adjustment =
-    magnitude > 0.25 ? 0.03 : Math.min(0.01, Math.max(0.002, magnitude * 0.1));
+  const adjustment = Math.min(0.03, (magnitude - 0.01) * 0.24);
   return { seek: false, rate: 1 + Math.sign(drift) * adjustment };
 }
 export function validPosition(n) {

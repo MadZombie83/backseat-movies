@@ -1,6 +1,6 @@
 {
   "name": "backseat-movies",
-  "version": "1.0.10-preview",
+  "version": "1.0.11-preview",
   "private": true,
   "type": "module",
   "scripts": {

@@ -20,6 +20,8 @@ const assets = new Map(
     "sw.js",
     "manifest.webmanifest",
     "icon.svg",
+    "icon-192.png",
+    "icon-512.png",
     "brand.png",
   ].map((f) => [
     "/" + f,

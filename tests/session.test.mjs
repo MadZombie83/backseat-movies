@@ -50,7 +50,7 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   const b = await add({ code: wa.code, name: "Child" }),
     wb = await b.wait((m) => m.type === "welcome");
   b.send({ type: "command", action: "play", position: 0 });
-  assert.match((await b.wait((m) => m.type === "error")).message, /parent/);
+  assert.match((await b.wait((m) => m.type === "error")).message, /host/);
   a.send({ type: "command", action: "play", position: 0 });
   assert.match((await a.wait((m) => m.type === "error")).message, /prepared/);
   for (const c of [a, b])
@@ -100,10 +100,7 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   a.send({ type: "signal", to: wb.id, data: { type: "offer", sdp: "probe" } });
   assert.equal((await rejoin.wait((m) => m.type === "signal")).from, wa.id);
   rejoin.send({ type: "remove-screen", id: wa.id });
-  assert.match(
-    (await rejoin.wait((m) => m.type === "error")).message,
-    /parent/,
-  );
+  assert.match((await rejoin.wait((m) => m.type === "error")).message, /host/);
   a.send({ type: "remove-screen", id: wb.id });
   assert.match(
     (await a.wait((m) => m.type === "error")).message,

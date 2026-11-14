@@ -80,7 +80,7 @@ test("parent can grant and revoke viewer pause without giving up the timeline", 
   command(parent, "play", 5);
   assert.equal(status().viewerPause, false);
   viewer.send({ type: "viewer-pause", allowed: true });
-  assert.match(viewer.latest("error").message, /Only the parent can change/);
+  assert.match(viewer.latest("error").message, /Only the host can change/);
   command(viewer, "pause", 0);
   assert.equal(status().state.playing, true);
 

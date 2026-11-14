@@ -8,6 +8,15 @@ Browser-first proof of concept for families watching their own video files on mu
 
 On desktop, choose **Host a movie** and select a local video. On Android, tap **Host local movie**. Both flows open a room and stream the selected movie to viewers. Join using the host address and room code or a shared room link. **Prepare this screen** authorizes sound on each device. The parent can start playback once the Devices row shows everyone ready. [Build and device test steps](docs/BUILD-COMMANDS.txt)
 
+## Join an Android-hosted room in a browser
+
+On the Android host, choose **Host local movie** and share **Room QR**,
+or share the full address from **Connections** and the room code.
+Browser viewers on the same reachable Wi-Fi or hotspot can open that
+link and tap **Prepare this screen**. The host taps **Start Movie**.
+Browser installation and offline shell caching are separate from
+room hosting. See the [browser and Fire test steps](docs/BUILD-COMMANDS.txt).
+
 ## In-app help
 
 On Windows or Linux, open **Help → Backseat Movies Help**, or press **F1**. On Android and Fire OS, tap **Help** in the top toolbar. The installed apps include the guide and can open it offline. In a browser, the **Help** link opens a separate tab so it keeps the player page open.

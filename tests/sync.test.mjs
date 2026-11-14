@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   clockSample,
   bestClock,
+  estimateClockOffset,
   targetTime,
   correction,
   validPosition,
@@ -66,4 +67,26 @@ test("gentle automatic correction converges for a 50 ms error", () => {
     actual = (action.seek ? desired : actual) + action.rate * 0.25;
   }
   assert.ok(Math.abs(25 - actual) <= 0.011, String(actual));
+});
+
+test("clock estimate rejects an outlier even when it has the lowest RTT", () => {
+  assert.equal(
+    estimateClockOffset([
+      { rtt: 1, offset: 120 },
+      { rtt: 2, offset: 100 },
+      { rtt: 3, offset: 101 },
+      { rtt: 40, offset: 400 },
+    ]),
+    101,
+  );
+});
+
+test("automatic correction settles a 185 ms error within 15 seconds without seeking", () => {
+  let position = -0.185;
+  for (let i = 0; i < 60; i++) {
+    const adjustment = correction(i * 0.25 - position);
+    assert.equal(adjustment.seek, false);
+    position += adjustment.rate * 0.25;
+  }
+  assert.ok(Math.abs(15 - position) < 0.016, String(position));
 });

@@ -111,7 +111,10 @@ export function createCoordinator({
             ? randomBytes(24).toString("hex")
             : null;
           room.touched = now();
-          pause(room, "A screen joined; prepare it, then parent presses Play");
+          pause(
+            room,
+            "A screen joined; prepare it, then the host presses Play",
+          );
           send(peer, {
             type: "welcome",
             id: member.id,
@@ -141,7 +144,7 @@ export function createCoordinator({
           member.ready = false;
           pause(
             room,
-            "A screen is buffering; wait until ready, then parent presses Play",
+            "A screen is buffering; wait until ready, then the host presses Play",
           );
           broadcast(room);
         } else if (m.type === "telemetry") {
@@ -158,12 +161,12 @@ export function createCoordinator({
             });
         } else if (m.type === "viewer-pause") {
           if (member.id !== room.host)
-            return fail("Only the parent can change viewer pause permission.");
+            return fail("Only the host can change viewer pause permission.");
           room.viewerPause = m.allowed;
           broadcast(room);
         } else if (m.type === "remove-screen") {
           if (member.id !== room.host)
-            return fail("Only the parent can remove a screen.");
+            return fail("Only the host can remove a screen.");
           const screen = room.members.get(m.id);
           if (!screen || screen.id === room.host || screen.peer)
             return fail("Only a disconnected viewer can be removed.");
@@ -172,7 +175,7 @@ export function createCoordinator({
         } else if (m.type === "command") {
           if (member.id !== room.host) {
             if (!room.viewerPause || m.action !== "pause")
-              return fail("Only the parent screen controls playback");
+              return fail("Only the host screen controls playback");
             if (room.state.playing) {
               pause(room, member.name + " paused playback");
               broadcast(room);

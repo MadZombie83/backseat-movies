@@ -190,7 +190,19 @@ public final class MainActivity extends Activity {
         Button help = new Button(this);
         help.setText("Help");
         shortcuts.addView(help, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        help.setOnClickListener(view -> showHelp());
+        help.setOnClickListener(view -> {
+            android.widget.PopupMenu menu = new android.widget.PopupMenu(this, view);
+            menu.getMenu().add("Backseat Movies Help").setOnMenuItemClickListener(item -> {
+                showHelp("");
+                return true;
+            });
+            android.view.SubMenu about = menu.getMenu().addSubMenu("About");
+            about.add("Legal & Trademarks").setOnMenuItemClickListener(item -> {
+                showHelp("legal");
+                return true;
+            });
+            menu.show();
+        });
 
         stayAwake = new CheckBox(this);
         stayAwake.setText("Keep screen awake while Backseat Movies is open");
@@ -239,7 +251,7 @@ public final class MainActivity extends Activity {
                 String requestedOrigin = originOf(request.getUrl().toString());
                 if (request.isForMainFrame() && connectedOrigin != null && connectedOrigin.equals(requestedOrigin)
                         && "/help.html".equals(request.getUrl().getPath())) {
-                    showHelp();
+                    showHelp("legal".equals(request.getUrl().getFragment()) ? "legal" : "");
                     return true;
                 }
                 // Do not navigate to untrusted web pages inside the app.
@@ -351,6 +363,8 @@ public final class MainActivity extends Activity {
                 loadAsset(assets, "sync.mjs", "text/javascript");
                 loadAsset(assets, "vendor/NoSleep.min.js", "text/javascript");
                 loadAsset(assets, "icon.svg", "image/svg+xml");
+                loadAsset(assets, "icon-192.png", "image/png");
+                loadAsset(assets, "icon-512.png", "image/png");
                 loadAsset(assets, "brand.png", "image/png");
                 loadAsset(assets, "manifest.webmanifest", "application/manifest+json");
                 loadAsset(assets, "sw.js", "text/javascript");
@@ -391,7 +405,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void showHelp() {
+    private void showHelp(String topic) {
         if (helpDialog != null) return;
         WebView guide = new WebView(this);
         guide.setBackgroundColor(getColor(R.color.brand_navy));
@@ -403,7 +417,7 @@ public final class MainActivity extends Activity {
                         request.getUrl().buildUpon().fragment(null).build().toString());
             }
         });
-        guide.loadUrl("file:///android_asset/help.html");
+        guide.loadUrl("file:///android_asset/help.html" + (topic.isEmpty() ? "" : "#" + topic));
         helpDialog = new AlertDialog.Builder(this)
                 .setView(guide)
                 .setPositiveButton("Close", null)
@@ -423,7 +437,12 @@ public final class MainActivity extends Activity {
             byte[] buffer = new byte[4096];
             int count;
             while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            assets.put("/" + path, new LocalHost.Asset(mime, bytes.toByteArray()));
+            byte[] content = bytes.toByteArray();
+            if ("index.html".equals(path)) {
+                var utf8 = java.nio.charset.StandardCharsets.UTF_8;
+                content = new String(content, utf8).replace("<body>", "<body data-room-host=\"native\">").getBytes(utf8);
+            }
+            assets.put("/" + path, new LocalHost.Asset(mime, content));
         }
     }
 
@@ -512,7 +531,7 @@ public final class MainActivity extends Activity {
     private void showInvite() {
         String code = localHost == null ? null : localHost.inviteCode();
         if (code == null) {
-            status.setText("Start a parent session before sharing the room QR.");
+            status.setText("Open a movie room before sharing the room QR.");
             return;
         }
         java.util.List<String> urls = hostUrls();
