@@ -29,19 +29,32 @@
         <label
           >Movie file <input id="file" type="file" accept="video/*,.mkv"
         /></label>
-        <div id="screen" class="screen">
+        <div id="screen" class="screen" tabindex="0" aria-label="Movie player">
           <video id="video" playsinline preload="auto"></video>
-          <output
-            id="movieTime"
-            class="movieclock"
-            aria-label="Movie time"
-            aria-live="off"
-            >00:00:00 / --:--:--</output
-          >
-          <div class="fullscreenbar">
-            <button id="exitFullscreen">Exit fullscreen</button>
-            <button id="fsPlay" hidden disabled>Play together</button>
-            <button id="fsPause" hidden disabled>Pause everyone</button>
+          <div id="movieOverlay" class="movie-overlay">
+            <output
+              id="movieTime"
+              class="movieclock"
+              aria-label="Movie time"
+              aria-live="off"
+              >00:00:00.000 / --:--:--.---</output
+            >
+            <div class="movie-actions">
+              <button id="movieRewind" aria-label="Rewind 10 seconds" hidden>
+                ↶ 10 s
+              </button>
+              <button id="movieToggle" hidden>Play</button>
+              <button
+                id="movieForward"
+                aria-label="Fast-forward 10 seconds"
+                hidden
+              >
+                10 s ↷
+              </button>
+              <button id="exitFullscreen" class="fullscreen-only">
+                Exit fullscreen
+              </button>
+            </div>
           </div>
         </div>
         <button id="prepare">Prepare this screen</button>

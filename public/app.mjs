@@ -68,6 +68,7 @@ function save() {
 function connect(create = false) {
   if (ws) ws.close();
   connected = false;
+  updateMovieControls();
   display.refresh();
   seq = -1;
   state = undefined;
@@ -127,19 +128,25 @@ function connect(create = false) {
     if (m.type === "state") {
       host = m.host;
       peers = m.players;
-      for (const b of ["play", "pause", "seek", "fsPlay", "fsPause"])
-        $(b).disabled = host !== id;
-      for (const b of ["fsPlay", "fsPause"]) $(b).hidden = host !== id;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
           li.textContent = `${p.name}${p.id === host ? " · parent" : ""} · ${p.online ? (p.ready ? "prepared" : "needs preparation") : "disconnected"}${p.drift == null ? "" : ` · ${p.drift} ms drift`}`;
+          if (id === host && !p.online && p.id !== host) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = "Remove screen";
+            remove.setAttribute("aria-label", "Remove " + p.name);
+            remove.onclick = () => send({ type: "remove-screen", id: p.id });
+            li.append(" ", remove);
+          }
           return li;
         }),
       );
       if (m.state.seq > seq) {
         seq = m.state.seq;
         state = m.state;
+        updateMovieControls();
         clearTimeout(playTimer);
         if (!state.playing) {
           v.pause();
@@ -165,6 +172,7 @@ function connect(create = false) {
   socket.onclose = () => {
     if (ws !== socket) return;
     connected = false;
+    updateMovieControls();
     display.refresh();
     prepared = false;
     playbackAuthorized = false;
@@ -325,20 +333,33 @@ $("join").onclick = () => {
   creds = { code: $("code").value };
   connect();
 };
-for (const action of ["play", "pause", "seek"])
-  $(action).onclick = () =>
-    send({
-      type: "command",
-      action,
-      position:
-        action === "seek"
-          ? Number($("position").value)
-          : state
-            ? targetTime(state, performance.now() + offset)
-            : v.currentTime,
-    });
-$("fsPlay").onclick = () => $("play").click();
-$("fsPause").onclick = () => $("pause").click();
+const canControlMovie = () => connected && state && id === host;
+const roomPosition = () => targetTime(state, performance.now() + offset);
+function updateMovieControls() {
+  const canControl = !!canControlMovie();
+  for (const id of ["play", "pause", "seek"]) $(id).disabled = !canControl;
+  for (const id of ["movieRewind", "movieToggle", "movieForward"])
+    $(id).hidden = !canControl;
+  $("movieToggle").textContent = state?.playing ? "Pause" : "Play";
+}
+function commandMovie(action, position) {
+  if (canControlMovie())
+    send({ type: "command", action, position: position ?? roomPosition() });
+}
+function skipMovie(seconds) {
+  if (!canControlMovie() || !Number.isFinite(v.duration)) return;
+  commandMovie(
+    "seek",
+    Math.max(0, Math.min(v.duration, roomPosition() + seconds)),
+  );
+}
+$("play").onclick = () => commandMovie("play");
+$("pause").onclick = () => commandMovie("pause");
+$("seek").onclick = () => commandMovie("seek", Number($("position").value));
+$("movieToggle").onclick = () =>
+  commandMovie(state?.playing ? "pause" : "play");
+$("movieRewind").onclick = () => skipMovie(-10);
+$("movieForward").onclick = () => skipMovie(10);
 function renderTiming() {
   $("timing").value = timingDelayMs;
   $("timingValue").textContent =
@@ -570,6 +591,7 @@ const display = setupDisplayControls({
   nav: navigator,
   video: v,
   clock: $("movieTime"),
+  overlay: $("movieOverlay"),
   fallbackButton: $("wakeFallback"),
   screen: $("screen"),
   button: $("fullscreen"),
@@ -580,15 +602,19 @@ const display = setupDisplayControls({
   sessionActive: () => connected && media && playbackAuthorized && !v.ended,
   log,
 });
-window.backseatTiming?.get().then((value) => {
-  if (timingRevision === 0 && Number.isFinite(value)) setTiming(value, false);
-}).catch(() => {});
+window.backseatTiming
+  ?.get()
+  .then((value) => {
+    if (timingRevision === 0 && Number.isFinite(value)) setTiming(value, false);
+  })
+  .catch(() => {});
 window.addEventListener("message", (event) => {
   if (event.data !== "backseat-timing" || event.ports.length !== 1) return;
   timingPort?.close();
   timingPort = event.ports[0];
   timingPort.onmessage = ({ data }) => {
-    if (timingRevision === 0 && /^-?\d+$/.test(data)) setTiming(Number(data), false);
+    if (timingRevision === 0 && /^-?\d+$/.test(data))
+      setTiming(Number(data), false);
     else if (timingRevision > 0) timingPort.postMessage(String(timingDelayMs));
   };
 });

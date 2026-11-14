@@ -1,9 +1,15 @@
 export function formatMovieTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--";
-  const total = Math.floor(seconds);
-  return [Math.floor(total / 3600), Math.floor(total / 60) % 60, total % 60]
+  if (!Number.isFinite(seconds) || seconds < 0) return "--:--:--.---";
+  const milliseconds = Math.floor(seconds * 1000);
+  const total = Math.floor(milliseconds / 1000);
+  const clock = [
+    Math.floor(total / 3600),
+    Math.floor(total / 60) % 60,
+    total % 60,
+  ]
     .map((n) => String(n).padStart(2, "0"))
     .join(":");
+  return clock + "." + String(milliseconds % 1000).padStart(3, "0");
 }
 
 // Adapt the opted-in video fallback to the same release lifecycle as a native lock.
@@ -91,6 +97,7 @@ export function setupDisplayControls({
   nav,
   video,
   clock,
+  overlay,
   fallbackButton,
   screen,
   button,
@@ -114,19 +121,72 @@ export function setupDisplayControls({
   const fallback = fallbackSupported ? new globalThis.NoSleep() : null;
   let fallbackArmed = false;
   fallbackButton.hidden = !fallbackSupported;
+  let hideTimer;
+  let clockFrame;
   function updateClock() {
     clock.textContent = `${formatMovieTime(video.currentTime)} / ${formatMovieTime(video.duration)}`;
   }
+  function tick() {
+    updateClock();
+    clockFrame = requestAnimationFrame(tick);
+  }
+  function showOverlay() {
+    overlay.hidden = false;
+    updateClock();
+    clearTimeout(hideTimer);
+    if (
+      !video.paused &&
+      !video.ended &&
+      !video.seeking &&
+      video.readyState >= 3
+    ) {
+      hideTimer = setTimeout(() => {
+        if (!video.paused && !overlay.contains(doc.activeElement)) {
+          overlay.hidden = true;
+          cancelAnimationFrame(clockFrame);
+          clockFrame = undefined;
+        }
+      }, 3000);
+      if (clockFrame === undefined) clockFrame = requestAnimationFrame(tick);
+    } else {
+      cancelAnimationFrame(clockFrame);
+      clockFrame = undefined;
+    }
+  }
   for (const event of [
+    "playing",
+    "pause",
+    "seeking",
+    "seeked",
+    "waiting",
     "loadedmetadata",
     "durationchange",
-    "timeupdate",
-    "seeked",
     "emptied",
     "ended",
-  ])
-    video.addEventListener(event, updateClock);
-  updateClock();
+    "error",
+  ]) {
+    video.addEventListener(event, showOverlay);
+  }
+  for (const event of [
+    "pointermove",
+    "pointerdown",
+    "keydown",
+    "focusin",
+    "focusout",
+  ]) {
+    screen.addEventListener(event, showOverlay);
+  }
+  // A mouse/touch activation should not pin the overlay. Keyboard focus stays visible.
+  overlay.addEventListener("click", (event) => {
+    if (event.detail > 0 && event.target.matches("button")) event.target.blur();
+  });
+  globalThis.addEventListener("pagehide", () => {
+    clearTimeout(hideTimer);
+    cancelAnimationFrame(clockFrame);
+    clockFrame = undefined;
+  });
+  globalThis.addEventListener("pageshow", showOverlay);
+  showOverlay();
   const messages = {
     active: "Screen wake lock is active while this session is prepared.",
     requesting: "Requesting screen wake lock…",
@@ -197,6 +257,7 @@ export function setupDisplayControls({
     doc.fullscreenElement || doc.webkitFullscreenElement;
   function fullscreenChanged() {
     screen.classList.toggle("is-fullscreen", fullElement() === screen);
+    showOverlay();
     button.textContent =
       fullElement() === screen ? "Exit fullscreen" : "Fullscreen";
     refresh();

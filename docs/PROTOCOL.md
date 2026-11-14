@@ -24,3 +24,5 @@ Play requires all registered players online/prepared, finite media duration, ide
 Payload limit 16 KiB; per-socket rate limit 30 messages/second. Parent id alone grants nothing: server associates command privileges with the socket authenticated by its random member token. Codes have six digits and are not hardened passwords. WSS and stronger invitation/rate controls are required beyond trusted LAN testing.
 
 The optional `sharedMovie` descriptor contains `{name,size,url}`. Its URL is relative to the host, scoped to one room and connection, and separate from the member's resume token. A replacement connection receives a fresh URL. The host serves GET and HEAD, supports a single byte range, and rejects new requests using the old URL after replacement or disconnect. The initial desktop implementation supplies a fixed file at startup. Rejoining retains the room timeline and resets readiness.
+
+Parent clients can send `{v:1,type:"remove-screen",id}` to remove a disconnected viewer from their room. The server rejects removal of the parent or a connected viewer. The removed screen must join again by room code.

@@ -73,7 +73,7 @@ try {
     for (const page of pages)
       assert.match(
         await page.locator("#movieTime").textContent(),
-        /00:00:00 \/ 00:00:30/,
+        /00:00:00\.000 \/ 00:00:30\.000/,
       );
   // Exercise the real vendored video fallback with the native API absent.
   // This is API feature simulation, not proof of physical power management.
@@ -146,7 +146,7 @@ try {
   assert.match(await b.locator("#wakeStatus").textContent(), /unavailable/);
   await b.locator("#fullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement?.id === "screen");
-  assert.equal(await b.locator("#fsPlay").isVisible(), false);
+  assert.equal(await b.locator("#movieToggle").isVisible(), false);
   await b.locator("#exitFullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement === null);
   await b.locator("#keepAwake").uncheck();
@@ -222,12 +222,33 @@ try {
   );
   await a.locator("#fullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement?.id === "screen");
-  await a.locator("#fsPause").click();
+  await a.locator("#movieToggle").click();
   for (const page of pages)
     await page.waitForFunction(() => document.querySelector("video").paused);
-  await a.locator("#fsPlay").click();
+  await a.locator("#movieToggle").click();
   for (const page of pages)
     await page.waitForFunction(() => !document.querySelector("video").paused);
+  await a.locator("#movieOverlay").waitFor({ state: "hidden" });
+  await a.locator("#screen").click({ position: { x: 30, y: 30 } });
+  await a.locator("#movieOverlay").waitFor({ state: "visible" });
+  await a.locator("#movieToggle").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  const pausedAt = await a.locator("video").evaluate((v) => v.currentTime);
+  await a.locator("#movieForward").click();
+  await b.waitForFunction(
+    (target) =>
+      Math.abs(document.querySelector("video").currentTime - target) < 0.05,
+    pausedAt + 10,
+  );
+  await a.locator("#movieRewind").click();
+  await b.waitForFunction(
+    (target) =>
+      Math.abs(document.querySelector("video").currentTime - target) < 0.05,
+    pausedAt,
+  );
+  await a.locator("#movieToggle").click();
+  await a.waitForFunction(() => !document.querySelector("video").paused);
   await a.locator("#exitFullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement === null);
   console.log("Parent fullscreen controls coordinate both screens");
@@ -248,12 +269,18 @@ try {
   const calibrationDeadline = Date.now() + 6000;
   do {
     calibrated = await Promise.all(
-      pages.map((p) => p.locator("video").evaluate((v) => ({
-        time: v.currentTime, playing: !v.paused && !v.seeking && v.readyState >= 3,
-      }))),
+      pages.map((p) =>
+        p.locator("video").evaluate((v) => ({
+          time: v.currentTime,
+          playing: !v.paused && !v.seeking && v.readyState >= 3,
+        })),
+      ),
     );
-    if (calibrated.every((v) => v.playing) &&
-        Math.abs(calibrated[1].time - calibrated[0].time - 0.25) < 0.15) break;
+    if (
+      calibrated.every((v) => v.playing) &&
+      Math.abs(calibrated[1].time - calibrated[0].time - 0.25) < 0.15
+    )
+      break;
     await new Promise((r) => setTimeout(r, 200));
   } while (Date.now() < calibrationDeadline);
   assert.ok(
@@ -320,7 +347,9 @@ try {
     );
   for (const page of pages)
     await page.waitForFunction(() =>
-      document.querySelector("#movieTime").textContent.startsWith("00:00:10 /"),
+      document
+        .querySelector("#movieTime")
+        .textContent.startsWith("00:00:10.000 /"),
     );
   // A pause that supersedes an outstanding play must preserve preparation.
   await b.locator("video").evaluate((video) => {

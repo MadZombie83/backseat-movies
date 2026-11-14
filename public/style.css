@@ -153,9 +153,6 @@ summary {
 .screen {
   position: relative;
 }
-.fullscreenbar {
-  display: none;
-}
 .screen.is-fullscreen {
   width: 100vw;
   height: 100vh;
@@ -169,16 +166,29 @@ summary {
   border-radius: 0;
   object-fit: contain;
 }
-.screen.is-fullscreen .fullscreenbar {
+.movie-overlay {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
+  inset: auto 0 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px;
-  background: linear-gradient(#000b, transparent);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  background: #020915e8;
+}
+.movie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.movie-actions button {
+  margin: 0;
+  padding: 7px 12px;
+}
+.movie-overlay[hidden],
+.movie-actions button[hidden],
+.screen:not(.is-fullscreen) .fullscreen-only {
+  display: none;
 }
 .check {
   display: flex;
@@ -198,21 +208,7 @@ summary {
 }
 
 .movieclock {
-  position: absolute;
-  bottom: 12px;
-  left: 12px;
-  padding: 5px 9px;
-  border-radius: 6px;
-  background: #000b;
   color: #fff;
-  font:
-    14px system-ui,
-    sans-serif;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-.screen.is-fullscreen .movieclock {
-  bottom: 18px;
-  left: 18px;
-  font-size: 16px;
 }

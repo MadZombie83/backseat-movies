@@ -48,9 +48,9 @@ Send these files from `android-client/app/build/outputs/apk/debug/`:
 Launch the AppImage with a movie stored on the laptop. Port 8788 avoids the original prototype's port 8787.
 
 ```bash
-chmod +x desktop/dist/Backseat-Movies-0.1.2-preview.5-Linux-x86_64.AppImage
+chmod +x desktop/dist/Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
 BACKSEAT_PORT=8788 BACKSEAT_SHARED_MOVIE="/absolute/path/to/movie.mp4" \
-  ./desktop/dist/Backseat-Movies-0.1.2-preview.5-Linux-x86_64.AppImage
+  ./desktop/dist/Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
 ```
 
 Open **Backseat Movies → Show tablet connection address** in the desktop app. On both Fire tablets, enter that private LAN address in Backseat Movies Preview. Start the room on one tablet, join from the other, then prepare both screens and press Play. Start with H.264/AAC MP4. If a build fails, share the last error lines with the name of the command that failed.

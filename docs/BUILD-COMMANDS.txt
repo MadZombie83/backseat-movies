@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Version 0.1.2-preview.5 | Git tag v0.1.2-preview.5
+Backseat Movies — Preview v1.0.6 | Git tag v1.0.6-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-0.1.2-preview.5-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.6-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-0.1.2-preview.5-source.zip
-    cd Backseat-Movies-0.1.2-preview.5
+    unzip Backseat-Movies-Preview-v1.0.6-source.zip
+    cd Backseat-Movies-1.0.6-preview
 
 You can also build from the existing development checkout:
 
@@ -47,16 +47,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v0.1.2-preview.5/. Each run gets its own build folder.
+releases/v1.0.6-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v0.1.2-preview.5/
-    find releases/v0.1.2-preview.5 -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.6-preview/
+    find releases/v1.0.6-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-0.1.2-preview.5-Windows-x64-Setup.exe
-    Backseat-Movies-0.1.2-preview.5-Linux-x86_64.AppImage
-    Backseat-Movies-0.1.2-preview.5-Android.apk
+    Backseat-Movies-1.0.6-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.6-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -99,6 +99,12 @@ timing adjustment on one viewer, then stop and restart the room so the
 host port changes. Rejoin and confirm the same device retains the
 number. Compare sound separately. The drift display shows the
 remaining playhead error after applying the adjustment.
+
+The movie counter shows HH:MM:SS.mmm. On the parent screen, use Play
+or Pause and the 10-second rewind/forward buttons over the movie.
+The overlay hides after three seconds of playback. Tap the picture,
+move the mouse, or focus the player to show it again. The parent can
+remove a disconnected viewer from the screen list before resuming.
 
 This preview uses the existing WebView player and address/code pairing.
 Report the device, network, and the step that failed if you hit a problem.

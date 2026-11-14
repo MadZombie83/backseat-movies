@@ -99,6 +99,27 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   assert.equal((await a.wait((m) => m.type === "pong")).t0, 42);
   a.send({ type: "signal", to: wb.id, data: { type: "offer", sdp: "probe" } });
   assert.equal((await rejoin.wait((m) => m.type === "signal")).from, wa.id);
+  rejoin.send({ type: "remove-screen", id: wa.id });
+  assert.match(
+    (await rejoin.wait((m) => m.type === "error")).message,
+    /parent/,
+  );
+  a.send({ type: "remove-screen", id: wb.id });
+  assert.match(
+    (await a.wait((m) => m.type === "error")).message,
+    /disconnected/,
+  );
+  rejoin.ws.close();
+  await a.wait((m) => m.players?.some((p) => p.id === wb.id && !p.online));
+  a.send({ type: "remove-screen", id: wb.id });
+  await a.wait(
+    (m) => m.players?.length === 3 && m.players.every((p) => p.id !== wb.id),
+  );
+  const removed = await add({ code: wa.code, token: wb.token });
+  assert.match(
+    (await removed.wait((m) => m.type === "error")).message,
+    /expired/,
+  );
 });
 
 test("serve authorized byte ranges and replace stream access on rejoin", async (t) => {

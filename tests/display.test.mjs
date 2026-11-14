@@ -81,11 +81,11 @@ test("denial and system revocation are reported without a request loop", async (
 });
 
 test("movie clock formats seek positions, hours and unknown duration", () => {
-  assert.equal(formatMovieTime(0), "00:00:00");
-  assert.equal(formatMovieTime(65.9), "00:01:05");
-  assert.equal(formatMovieTime(3723), "01:02:03");
+  assert.equal(formatMovieTime(0), "00:00:00.000");
+  assert.equal(formatMovieTime(65.9), "00:01:05.900");
+  assert.equal(formatMovieTime(3723), "01:02:03.000");
   for (const value of [NaN, Infinity, -1])
-    assert.equal(formatMovieTime(value), "--:--:--");
+    assert.equal(formatMovieTime(value), "--:--:--.---");
 });
 test("video fallback releases its driver and reports an interrupted helper", async () => {
   const video = new EventTarget();

@@ -80,6 +80,10 @@ export function createCoordinator({
           member = m.token
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
+          if (!member && m.token && !m.create)
+            return fail(
+              "This screen’s room access expired. Enter the room code again.",
+            );
           if (!member) {
             if (room.members.size >= 4)
               return fail("This session already has four players");
@@ -146,6 +150,14 @@ export function createCoordinator({
               from: member.id,
               data: m.data,
             });
+        } else if (m.type === "remove-screen") {
+          if (member.id !== room.host)
+            return fail("Only the parent can remove a screen.");
+          const screen = room.members.get(m.id);
+          if (!screen || screen.id === room.host || screen.peer)
+            return fail("Only a disconnected viewer can be removed.");
+          room.members.delete(screen.id);
+          broadcast(room);
         } else if (m.type === "command") {
           if (member.id !== room.host)
             return fail("Only the parent screen controls playback");

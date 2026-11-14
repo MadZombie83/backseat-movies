@@ -103,6 +103,9 @@ final class LocalRoom {
                             pause("A screen is buffering; wait until ready, then parent presses Play", now);
                             broadcast();
                             break;
+                        case "remove-screen":
+                            removeScreen(message.getString("id"));
+                            break;
                         case "command":
                             command(message, now);
                             break;
@@ -168,6 +171,20 @@ final class LocalRoom {
             peer.send(json("v", 1, "type", "welcome", "id", member.id, "token", member.token, "code", code,
                     "sharedMovie", json("name", movieName, "size", movieSize,
                     "url", "/stream/" + code + "/" + member.streamToken)));
+            broadcast();
+        }
+
+        private void removeScreen(String id) {
+            if (!member.id.equals(host)) {
+                error("Only the parent can remove a screen.");
+                return;
+            }
+            Member screen = members.get(id);
+            if (screen == null || id.equals(host) || screen.peer != null) {
+                error("Only a disconnected viewer can be removed.");
+                return;
+            }
+            members.remove(id);
             broadcast();
         }
 
