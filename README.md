@@ -4,11 +4,13 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.8
+## Backseat Movies — Preview v1.0.9
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.8-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.9-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-Windows, Linux, Android, and Fire OS now have an optional **Plex** source. On the host, connect to your Plex Media Server and download an authorized personal movie. Host the completed file from the saved list. Viewers join the usual way and can play while Plex is unavailable. [Plex setup and offline test](docs/PLEX.md)
+Open **Help → Backseat Movies Help** (F1) on desktop or tap **Help** in the Android toolbar. The offline guide covers hosting, joining, playback, Plex downloads, and troubleshooting.
+
+Windows, Linux, Android, and Fire OS also have an optional **Plex** source. On the host, connect to your Plex Media Server and download an authorized personal movie. Host the completed file from the saved list. Viewers join the usual way and can play while Plex is unavailable. [Plex setup and offline test](docs/PLEX.md)
 
 Mock-server checks passed on the desktop and Android clients. The live Plex server and Fire HD 10 test is pending.
 
