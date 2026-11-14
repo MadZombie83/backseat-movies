@@ -252,6 +252,20 @@ try {
   await a.locator("#exitFullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement === null);
   console.log("Parent fullscreen controls coordinate both screens");
+  await a.locator("#viewerPause").check();
+  await b.locator("#screen").click({ position: { x: 30, y: 30 } });
+  await b.locator("#movieToggle").waitFor({ state: "visible" });
+  assert.equal(await b.locator("#movieToggle").textContent(), "Pause");
+  assert.equal(await b.locator("#movieForward").isVisible(), false);
+  await b.locator("#movieToggle").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  assert.equal(await b.locator("#movieToggle").isVisible(), false);
+  await a.locator("#viewerPause").uncheck();
+  await a.locator("#play").click();
+  await b.waitForFunction(() => !document.querySelector("video").paused);
+  assert.equal(await b.locator("#movieToggle").isVisible(), false);
+  console.log("Parent can grant and revoke viewer pause");
 
   await b.locator("#prepare").click();
   assert.equal(await b.locator("video").evaluate((v) => v.paused), false);

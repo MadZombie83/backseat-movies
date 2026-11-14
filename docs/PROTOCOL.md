@@ -26,3 +26,5 @@ Payload limit 16 KiB; per-socket rate limit 30 messages/second. Parent id alone 
 The optional `sharedMovie` descriptor contains `{name,size,url}`. Its URL is relative to the host, scoped to one room and connection, and separate from the member's resume token. A replacement connection receives a fresh URL. The host serves GET and HEAD, supports a single byte range, and rejects new requests using the old URL after replacement or disconnect. The initial desktop implementation supplies a fixed file at startup. Rejoining retains the room timeline and resets readiness.
 
 Parent clients can send `{v:1,type:"remove-screen",id}` to remove a disconnected viewer from their room. The server rejects removal of the parent or a connected viewer. The removed screen must join again by room code.
+
+Parent clients can send `{v:1,type:"viewer-pause",allowed:true}` to grant viewers pause permission for the current room. It defaults to false. State messages carry the permission as `viewerPause`. An authorized viewer pause uses the coordinator’s current position, regardless of the client’s supplied playhead.

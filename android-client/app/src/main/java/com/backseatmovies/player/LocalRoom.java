@@ -28,6 +28,7 @@ final class LocalRoom {
     private double position;
     private long at;
     private boolean playing;
+    private boolean viewerPause;
     private String reason = "Prepare every screen";
 
     LocalRoom(LongSupplier clock, String movieName, long movieSize) {
@@ -102,6 +103,16 @@ final class LocalRoom {
                             member.ready = false;
                             pause("A screen is buffering; wait until ready, then parent presses Play", now);
                             broadcast();
+                            break;
+                        case "viewer-pause":
+                            if (!member.id.equals(host)) {
+                                error("Only the parent can change viewer pause permission.");
+                            } else if (message.opt("allowed") instanceof Boolean) {
+                                viewerPause = message.getBoolean("allowed");
+                                broadcast();
+                            } else {
+                                error("Invalid message");
+                            }
                             break;
                         case "remove-screen":
                             removeScreen(message.getString("id"));
@@ -189,15 +200,20 @@ final class LocalRoom {
         }
 
         private void command(JSONObject message, long now) throws JSONException {
-            if (!member.id.equals(host)) {
-                error("Only the parent screen controls playback");
-                return;
-            }
             String action = message.getString("action");
             double next = number(message, "position");
             if (next < 0 || next > 604800 || !("play".equals(action)
                     || "pause".equals(action) || "seek".equals(action))) {
                 error("Invalid playback command");
+                return;
+            }
+            if (!member.id.equals(host)) {
+                if (!viewerPause || !"pause".equals(action)) {
+                    error("Only the parent screen controls playback");
+                } else if (playing) {
+                    pause(member.name + " paused playback", now);
+                    broadcast();
+                }
                 return;
             }
             if ("play".equals(action)) {
@@ -260,7 +276,7 @@ final class LocalRoom {
             roster.put(json("id", player.id, "name", player.name, "online", player.peer != null,
                     "ready", player.ready, "drift", player.drift == null ? JSONObject.NULL : player.drift));
         }
-        JSONObject message = json("v", 1, "type", "state", "code", code, "host", host,
+        JSONObject message = json("v", 1, "type", "state", "code", code, "host", host, "viewerPause", viewerPause,
                 "state", json("seq", seq, "position", position, "at", at, "playing", playing, "reason", reason),
                 "players", roster);
         for (Member player : members.values()) if (player.peer != null) player.peer.send(message);

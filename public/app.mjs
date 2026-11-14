@@ -20,6 +20,7 @@ let ws,
   samples = [],
   offset = 0,
   connected = false,
+  viewerPause = false,
   media = null,
   sharedMovie,
   prepared = false,
@@ -128,6 +129,7 @@ function connect(create = false) {
     if (m.type === "state") {
       host = m.host;
       peers = m.players;
+      viewerPause = m.viewerPause === true;
       $("players").replaceChildren(
         ...m.players.map((p) => {
           const li = document.createElement("li");
@@ -146,7 +148,6 @@ function connect(create = false) {
       if (m.state.seq > seq) {
         seq = m.state.seq;
         state = m.state;
-        updateMovieControls();
         clearTimeout(playTimer);
         if (!state.playing) {
           v.pause();
@@ -160,6 +161,7 @@ function connect(create = false) {
             : state.reason,
         );
       }
+      updateMovieControls();
     }
     if (m.type === "signal") {
       try {
@@ -335,15 +337,20 @@ $("join").onclick = () => {
 };
 const canControlMovie = () => connected && state && id === host;
 const roomPosition = () => targetTime(state, performance.now() + offset);
+const canPauseMovie = () =>
+  canControlMovie() || (connected && viewerPause && state?.playing);
 function updateMovieControls() {
-  const canControl = !!canControlMovie();
-  for (const id of ["play", "pause", "seek"]) $(id).disabled = !canControl;
-  for (const id of ["movieRewind", "movieToggle", "movieForward"])
-    $(id).hidden = !canControl;
+  const parent = !!canControlMovie();
+  $("play").disabled = $("seek").disabled = !parent;
+  $("pause").disabled = !canPauseMovie();
+  $("viewerPauseSetting").hidden = !parent;
+  $("viewerPause").checked = viewerPause;
+  for (const id of ["movieRewind", "movieForward"]) $(id).hidden = !parent;
+  $("movieToggle").hidden = !parent && !canPauseMovie();
   $("movieToggle").textContent = state?.playing ? "Pause" : "Play";
 }
 function commandMovie(action, position) {
-  if (canControlMovie())
+  if (action === "pause" ? canPauseMovie() : canControlMovie())
     send({ type: "command", action, position: position ?? roomPosition() });
 }
 function skipMovie(seconds) {
@@ -353,6 +360,8 @@ function skipMovie(seconds) {
     Math.max(0, Math.min(v.duration, roomPosition() + seconds)),
   );
 }
+$("viewerPause").onchange = () =>
+  send({ type: "viewer-pause", allowed: $("viewerPause").checked });
 $("play").onclick = () => commandMovie("play");
 $("pause").onclick = () => commandMovie("pause");
 $("seek").onclick = () => commandMovie("seek", Number($("position").value));

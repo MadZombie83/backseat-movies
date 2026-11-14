@@ -60,3 +60,47 @@ test("invalid metadata cannot prepare a screen and malformed messages leave room
   });
   assert.equal(second.messages.length, before);
 });
+
+test("parent can grant and revoke viewer pause without giving up the timeline", () => {
+  let now = 500;
+  const coordinator = createCoordinator({ now: () => now });
+  const parent = screen(coordinator, { create: true });
+  const viewer = screen(coordinator, { code: parent.latest("welcome").code });
+  for (const player of [parent, viewer]) {
+    player.send({
+      type: "ready",
+      ready: true,
+      media: { size: 512, duration: 30 },
+    });
+  }
+  const command = (player, action, position) =>
+    player.send({ type: "command", action, position });
+  const status = () => viewer.latest("state");
+
+  command(parent, "play", 5);
+  assert.equal(status().viewerPause, false);
+  viewer.send({ type: "viewer-pause", allowed: true });
+  assert.match(viewer.latest("error").message, /Only the parent can change/);
+  command(viewer, "pause", 0);
+  assert.equal(status().state.playing, true);
+
+  parent.send({ type: "viewer-pause", allowed: true });
+  assert.equal(status().viewerPause, true);
+  const running = status().state;
+  command(viewer, "seek", 0);
+  command(viewer, "play", 0);
+  assert.deepEqual(status().state, running);
+  now = running.at + 1250;
+  command(viewer, "pause", 0);
+  assert.equal(status().state.playing, false);
+  assert.equal(status().state.position, 6.25);
+  const paused = status().state;
+  command(viewer, "pause", 0);
+  assert.deepEqual(status().state, paused);
+
+  parent.send({ type: "viewer-pause", allowed: false });
+  command(parent, "play", 6.25);
+  command(viewer, "pause", 0);
+  assert.equal(status().viewerPause, false);
+  assert.equal(status().state.playing, true);
+});

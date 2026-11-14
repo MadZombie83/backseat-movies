@@ -21,6 +21,7 @@ export function createCoordinator({
       drift: m.drift,
     })),
     host: r.host,
+    viewerPause: r.viewerPause,
     code: r.code,
   });
   const broadcast = (r) => {
@@ -65,6 +66,7 @@ export function createCoordinator({
               movie: sharedMovie,
               members: new Map(),
               host: null,
+              viewerPause: false,
               state: {
                 seq: 0,
                 position: 0,
@@ -150,6 +152,11 @@ export function createCoordinator({
               from: member.id,
               data: m.data,
             });
+        } else if (m.type === "viewer-pause") {
+          if (member.id !== room.host)
+            return fail("Only the parent can change viewer pause permission.");
+          room.viewerPause = m.allowed;
+          broadcast(room);
         } else if (m.type === "remove-screen") {
           if (member.id !== room.host)
             return fail("Only the parent can remove a screen.");
@@ -159,8 +166,15 @@ export function createCoordinator({
           room.members.delete(screen.id);
           broadcast(room);
         } else if (m.type === "command") {
-          if (member.id !== room.host)
-            return fail("Only the parent screen controls playback");
+          if (member.id !== room.host) {
+            if (!room.viewerPause || m.action !== "pause")
+              return fail("Only the parent screen controls playback");
+            if (room.state.playing) {
+              pause(room, member.name + " paused playback");
+              broadcast(room);
+            }
+            return;
+          }
           const players = [...room.members.values()],
             base = players[0].media;
           if (

@@ -48,6 +48,9 @@ export function parseClientMessage(raw) {
       // A decoder can report incomplete metadata. Treat that screen as unprepared.
       return { ...message, ready: false, media: null };
     }
+    case "viewer-pause":
+      if (typeof message.allowed === "boolean") return message;
+      break;
     case "remove-screen":
       if (typeof message.id === "string" && /^[a-f0-9]{16}$/.test(message.id))
         return message;
