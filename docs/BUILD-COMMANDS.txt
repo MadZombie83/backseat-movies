@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.9 | Git tag v1.0.9-preview
+Backseat Movies — Preview v1.0.10 | Git tag v1.0.10-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.9-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.10-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.9-source.zip
-    cd Backseat-Movies-1.0.9-preview
+    unzip Backseat-Movies-Preview-v1.0.10-source.zip
+    cd Backseat-Movies-1.0.10-preview
 
 For future versions, use the folder containing Build-Backseat-Movies.sh.
 The builder reads the version from the source and names the packages.
@@ -43,16 +43,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.9-preview/. Each run gets its own build folder.
+releases/v1.0.10-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.9-preview/
-    find releases/v1.0.9-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.10-preview/
+    find releases/v1.0.10-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.9-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.9-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.9-preview-Android.apk
+    Backseat-Movies-1.0.10-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.10-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.10-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -60,8 +60,9 @@ Open a terminal in that build folder to check the files again:
 
     sha256sum -c SHA256SUMS.txt
 
-On desktop, open Help > Backseat Movies Help or press F1. On Android,
-tap Help in the top toolbar. The installed guide works offline.
+For everyday use, open Help > Backseat Movies Help (F1) on desktop
+or tap Help in the Android/Fire OS toolbar. The guide works offline
+in the installed apps and covers pairing, playback, and Plex.
 
 The desktop packages and Fire preview APK can host a room. Start with
 an H.264/AAC MP4 saved on the host. For the first laptop-free test, put
@@ -120,10 +121,12 @@ This preview uses the existing WebView player and address/code pairing.
 Report the device, network, and the step that failed if you hit a problem.
 Test the packages before distributing.
 
-5. TEST PLEX DOWNLOADS
+5. TEST PLEX STREAMING AND DOWNLOADS
 
-Open Plex on the host. Enter the server address and access token.
-Choose an authorized personal movie and download it. Host it from the
+Open Plex on the host and sign in with Plex in your browser. Return
+to Backseat Movies and choose your Plex server.
+Choose an authorized personal movie. Test Stream movie with Plex
+reachable and seek from the parent. Then test Download movie. Host it from the
 downloaded list. Stop access to the Plex server, keep your devices on
 the same Wi-Fi, and verify the viewers can still join, play, and seek.
 See docs/PLEX.md for setup and device acceptance.
@@ -137,7 +140,6 @@ If the Windows check cannot find makensis on a different laptop, run:
     bash Build-Backseat-Movies.sh all --check
 
 If the Android check fails, install JDK 17, Android SDK Platform 35,
-and Build-Tools 35.0.0. Accept the SDK licenses. Set JAVA_HOME to the
-JDK 17 directory and ANDROID_HOME to the Android SDK directory.
+and Build-Tools 35.0.0. Accept the SDK licenses.
 
 For a build failure, share the failing target and the last error lines.

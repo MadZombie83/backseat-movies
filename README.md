@@ -4,17 +4,15 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.9
+## Backseat Movies — Preview v1.0.10
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.9-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.10-source.zip)** and extract it. Run `bash Build-Backseat-Movies.sh all --check` from the extracted folder, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-Open **Help → Backseat Movies Help** (F1) on desktop or tap **Help** in the Android toolbar. The offline guide covers hosting, joining, playback, Plex downloads, and troubleshooting.
+Open **Plex → Sign in with Plex** in the installed apps and approve access in your browser. Choose a Plex server and movie, then choose **Stream movie** for immediate playback or **Download movie** to save a copy for offline viewing. Viewers join the Backseat Movies room without a Plex account. [Plex setup and test guide](docs/PLEX.md)
 
-Windows, Linux, Android, and Fire OS also have an optional **Plex** source. On the host, connect to your Plex Media Server and download an authorized personal movie. Host the completed file from the saved list. Viewers join the usual way and can play while Plex is unavailable. [Plex setup and offline test](docs/PLEX.md)
+The preview's browser source can be started with `npm start -- --lan`. Use the Wi-Fi address printed in the terminal on devices connected to the same network. Open **Help** in the installed app for more connection steps.
 
-Mock-server checks passed on the desktop and Android clients. The live Plex server and Fire HD 10 test is pending.
-
-The commands below describe the original browser prototype in this repository. Use the versioned ZIP to build this preview.
+The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the current preview.
 
 ## Run
 
