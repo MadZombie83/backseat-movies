@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.14 | Git tag v1.0.14-preview
+Backseat Movies — Preview v1.0.15 | Git tag v1.0.15-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.14-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.15-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.14-source.zip
-    cd Backseat-Movies-1.0.14-preview
+    unzip Backseat-Movies-Preview-v1.0.15-source.zip
+    cd Backseat-Movies-1.0.15-preview
 
 You can also build from the existing development checkout:
 
@@ -50,16 +50,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.14-preview/. Each run gets its own build folder.
+releases/v1.0.15-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.14-preview/
-    find releases/v1.0.14-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.15-preview/
+    find releases/v1.0.15-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.14-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.14-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.14-preview-Android.apk
+    Backseat-Movies-1.0.15-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.15-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.15-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -90,8 +90,8 @@ Turn off cellular data and keep the host app visible.
 On desktop, click Host a movie and select a local MP4. The file is
 streamed by the room host and viewers skip local file selection.
 In the Room row, click Invite screens to show the QR and room link.
-Use the displayed address and code for manual joining. Host a new
-movie creates a fresh room with a new code.
+Use the displayed address and code for manual joining. Change movie
+keeps the existing room and asks viewers to prepare the new movie.
 
 To join from the AppImage or Windows app, select Join another host
 (Ctrl+J). Paste a room link to join automatically, or enter the host
@@ -136,7 +136,11 @@ Movies, close the app, then reopen Plex to confirm it remembers you.
 Under Stream movie, play a personal movie with a second screen joined.
 Open Plex Dashboard > Now Playing and check for one Backseat Movies
 session. Pause, seek, resume, and end the room. Check that the dashboard
-follows playback. Use Sign out and verify that the saved movies remain.
+follows playback. For a movie that used to give the Fire tablets audio
+and a black screen, stream with both tablets joined. If needed, tap
+Sound but no picture? on an affected screen. Verify the picture on
+both tablets, then seek and resume. Check the video transcode details
+in Plex Dashboard. Use Sign out and verify the saved movies remain.
 
 Test Download movie, then host it from the downloaded list without
 access to Plex. Keep your devices on the same Wi-Fi, and verify they

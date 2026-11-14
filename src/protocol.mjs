@@ -63,6 +63,7 @@ export function parseClientMessage(raw) {
         return message;
       break;
     case "buffer":
+    case "picture-problem":
       return message;
     case "telemetry":
       if (Number.isFinite(message.drift)) return message;

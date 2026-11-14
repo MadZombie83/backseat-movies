@@ -31,7 +31,7 @@ directory in the install command. Get the TV serial from
 `"$HOME/tizen-studio/tools/sdb" devices`.
 
 ```sh
-"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.14-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
+"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.15-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
 "$TIZEN_CLI" run -s "TV_SERIAL" -p BSeatMovie.BackseatMovies
 ```
 

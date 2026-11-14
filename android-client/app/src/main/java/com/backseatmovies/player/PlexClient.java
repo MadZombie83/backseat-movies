@@ -76,23 +76,23 @@ final class PlexClient {
     }
 
     private HttpURLConnection request(String path, int offset, Transfer transfer, String range) throws IOException {
-        return request(path, offset, transfer, range, null);
+        return request(path, offset, transfer, range, null, false);
     }
 
-    private HttpURLConnection request(String path, int offset, Transfer transfer, String range, String session) throws IOException {
+    private HttpURLConnection request(String path, int offset, Transfer transfer, String range, String session, boolean timeline) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
         boolean download = transfer != null;
         connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(session == null ? 15000 : 4000);
-        connection.setReadTimeout(session != null ? 4000 : download ? 30000 : 15000);
-        connection.setRequestProperty("Accept", download || range != null ? "application/octet-stream" : "application/json");
+        connection.setConnectTimeout(timeline ? 4000 : 15000);
+        connection.setReadTimeout(timeline ? 4000 : download || session != null ? 25000 : 15000);
+        connection.setRequestProperty("Accept", download || range != null || (session != null && !timeline) ? "*/*" : "application/json");
         connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("X-Plex-Token", token);
         connection.setRequestProperty("X-Plex-Client-Identifier", clientId);
         connection.setRequestProperty("X-Plex-Product", "Backseat Movies");
         if (range != null) connection.setRequestProperty("Range", range);
         if (session != null) {
-            connection.setRequestMethod("POST");
+            if (timeline) connection.setRequestMethod("POST");
             connection.setRequestProperty("X-Plex-Session-Identifier", session);
         }
         if (offset >= 0) {
@@ -170,7 +170,7 @@ final class PlexClient {
         return new Page(movies, more ? next : -1);
     }
 
-    private record Part(String key, String format, long size) {}
+    private record Part(String key, PlexMovie.Format format, int index, long size, double duration) {}
 
     private Part selectMovie(Item item) throws Exception {
         JSONArray movies = entries(container("/library/metadata/" + item.id(), -1), "Metadata");
@@ -180,7 +180,8 @@ final class PlexClient {
         }
         JSONArray versions = entries(movie, "Media");
         JSONObject chosen = null;
-        String format = "";
+        JSONObject chosenMedia = null;
+        int mediaIndex = -1;
         for (int index = 0; index < versions.length(); index++) {
             JSONObject media = versions.getJSONObject(index);
             JSONArray parts = entries(media, "Part");
@@ -192,14 +193,30 @@ final class PlexClient {
                     && "aac".equals(media.optString("audioCodec"));
             if (chosen == null || preferred) {
                 chosen = part;
-                format = extension;
+                chosenMedia = media;
+                mediaIndex = index;
             }
             if (preferred) break;
         }
         if (chosen == null) throw new IOException("This movie has no supported single-file version.");
         long size = chosen.optLong("size");
         if (size <= 0) throw new IOException("Plex did not provide the movie size.");
-        return new Part(chosen.getString("key"), format, size);
+        JSONObject video = new JSONObject();
+        JSONArray streams = entries(chosen, "Stream");
+        for (int index = 0; index < streams.length(); index++) {
+            JSONObject stream = streams.optJSONObject(index);
+            if (stream != null && stream.optInt("streamType") == 1) {
+                video = stream;
+                break;
+            }
+        }
+        PlexMovie.Format format = new PlexMovie.Format(chosenMedia.optString("container").toLowerCase(Locale.ROOT),
+                chosenMedia.optString("videoCodec"), chosenMedia.optString("audioCodec"),
+                chosenMedia.optString("videoProfile", video.optString("profile")).toLowerCase(Locale.ROOT),
+                chosenMedia.optInt("width"), chosenMedia.optInt("height"), video.optInt("bitDepth", 8),
+                video.optInt("level"));
+        return new Part(chosen.getString("key"), format, mediaIndex, size,
+                chosenMedia.optLong("duration", movie.optLong("duration")) / 1000.0);
     }
 
     MovieSource streamMovie(Item item) throws Exception {
@@ -208,20 +225,36 @@ final class PlexClient {
             if (probe.read() == -1) throw new IOException("Plex returned an empty movie range.");
         }
         String session = UUID.randomUUID().toString();
-        return new PlexMovie(item.title(), part.size(), switch (part.format()) {
+        return new PlexMovie(item.title(), part.size(), switch (part.format().container()) {
             case "mp4", "m4v" -> "video/mp4";
             case "webm" -> "video/webm";
             case "mov" -> "video/quicktime";
             default -> "video/x-matroska";
         }, (start, length) -> openRange(part, start, length),
-                (state, time, duration) -> reportTimeline(item.id(), session, state, time, duration));
+                (state, time, duration) -> reportTimeline(item.id(), session, state, time, duration),
+                part.format(), original -> new PlexHls(original, part.duration(), server, item.id(), part.index(),
+                        session, path -> hlsResource(path, session)));
+    }
+
+    private InputStream hlsResource(String path, String session) throws IOException {
+        HttpURLConnection connection = request(path, -1, null, null, session, false);
+        try {
+            return new java.io.FilterInputStream(connection.getInputStream()) {
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally { connection.disconnect(); }
+                }
+            };
+        } catch (IOException error) {
+            connection.disconnect();
+            throw error;
+        }
     }
 
     private void reportTimeline(String id, String session, String state, long time, long duration) {
         String path = "/:/timeline?ratingKey=" + id + "&key=%2Flibrary%2Fmetadata%2F" + id
                 + "&identifier=com.plexapp.plugins.library&state=" + state + "&time=" + time + "&duration=" + duration;
         try {
-            HttpURLConnection connection = request(path, -1, null, null, session);
+            HttpURLConnection connection = request(path, -1, null, null, session, true);
             connection.disconnect();
         } catch (IOException ignored) {
             // Dashboard reporting is independent of room playback.
@@ -255,7 +288,7 @@ final class PlexClient {
         String title = item.title().replaceAll("[^\\w .()-]", "_").trim();
         if (title.isEmpty()) title = "Plex movie";
         title = title.substring(0, Math.min(title.length(), 100));
-        File target = new File(directory, title + " - " + UUID.randomUUID() + "." + part.format());
+        File target = new File(directory, title + " - " + UUID.randomUUID() + "." + part.format().container());
         File temporary = new File(directory, target.getName() + ".partial");
         HttpURLConnection connection = request(part.key() + "?download=1", -1, transfer, null);
         try {

@@ -436,6 +436,7 @@ public final class MainActivity extends Activity {
                 loadAsset(assets, "sync.mjs", "text/javascript");
                 loadAsset(assets, "vendor/NoSleep.min.js", "text/javascript");
                 loadAsset(assets, "vendor/qrcode.mjs", "text/javascript");
+                loadAsset(assets, "vendor/hls.light.min.js", "text/javascript");
                 loadAsset(assets, "icon.svg", "image/svg+xml");
                 loadAsset(assets, "icon-192.png", "image/png");
                 loadAsset(assets, "icon-512.png", "image/png");

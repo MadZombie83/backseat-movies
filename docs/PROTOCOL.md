@@ -41,3 +41,14 @@ Clients include that revision in `ready`, `buffer`, `command`, and `telemetry`;
 the server ignores messages for an older movie. Older clients can use the
 initial movie at revision zero. The host can switch movies when every retained
 screen supports updates.
+
+
+A modern `hello` may include `playback {avc,hevc,hls}` with boolean
+player capabilities for the H.264 High and HEVC Main profiles and H.264/AAC
+HLS playback. Hosts compare reports from connected screens with Plex metadata.
+A viewer can also send `picture-problem {mediaRevision}` for a live Plex
+original. The host requests one compatible rendition and uses the existing
+`movie-changed` event to distribute fresh access URLs while preserving the
+playhead. For HLS shared movies, the descriptor adds `delivery:"hls"` and
+may include `duration` in seconds. Playlist and segment requests use the same
+per-screen room authorization. The host keeps all Plex authorization private.

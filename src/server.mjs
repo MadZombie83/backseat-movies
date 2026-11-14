@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { networkInterfaces } from "node:os";
 import http from "node:http";
 import https from "node:https";
@@ -15,6 +17,8 @@ const assets = new Map(
     "display.mjs",
     "vendor/NoSleep.min.js",
     "vendor/qrcode.mjs",
+    "vendor/hls.light.min.js",
+    "vendor/hls.LICENSE.txt",
     "vendor/qrcode.LICENSE.txt",
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
@@ -39,6 +43,40 @@ const mime = {
   svg: "image/svg+xml",
   png: "image/png",
 };
+async function serveHls(req, res, hls, key) {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405);
+    res.end();
+    return;
+  }
+  const job = new AbortController();
+  res.on("close", () => job.abort());
+  try {
+    const resource = await hls.open(key, job.signal);
+    if (!resource?.body) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": resource.headers.get("Content-Type") || "video/mp2t",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+    });
+    if (req.method === "HEAD") {
+      await resource.body.cancel();
+      res.end();
+    } else {
+      await pipeline(Readable.fromWeb(resource.body), res);
+    }
+  } catch {
+    if (res.destroyed) return;
+    if (!res.headersSent) res.writeHead(502);
+    res.end();
+  }
+}
+
 export function createApp({
   now = () => performance.now(),
   sharedMoviePath,
@@ -51,10 +89,16 @@ export function createApp({
   });
   const handler = (req, res) => {
     const path = new URL(req.url, "http://local").pathname;
-    const stream = /^\/stream\/(\d{6})\/([a-f0-9]{48})$/.exec(path);
+    const stream =
+      /^\/stream\/(\d{6})\/([a-f0-9]{48})(?:\/hls\/(movie\.m3u8|\d+(?:\.m3u8)?))?$/.exec(
+        path,
+      );
     if (stream) {
       const movie = coordinator.movieForStream(stream[1], stream[2]);
-      if (movie) return serveSharedMovie(req, res, movie);
+      if (movie?.hls && stream[3])
+        return void serveHls(req, res, movie.hls, stream[3]);
+      if (movie && !movie.hls && !stream[3])
+        return serveSharedMovie(req, res, movie);
     }
     const key = path === "/" ? "/index.html" : path;
     if (!assets.has(key)) {

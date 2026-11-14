@@ -46,10 +46,33 @@ The host sends Plex the room’s live playback state and progress. Playing a
 downloaded or local file works offline and sends no playback updates to Plex.
 [Plex Media Server timeline API](https://developer.plex.tv/pms/#tag/Timeline)
 
+## Sound but no picture
+
+Update the host and viewer apps together. A browser viewer can reload the
+room link to get the current player from the host. When a screen joins, it
+reports the formats its player says it can decode. If the selected version
+falls outside a connected screen’s reported support, the host asks Plex for
+one compatibility stream with up to 720p H.264 video and stereo AAC audio.
+Plex converts the movie and the host relays the result to all screens.
+
+If playback has sound but no picture, open **Room setup** and tap
+**Sound but no picture?** on the affected screen during a live Plex stream.
+The room pauses during conversion. Each screen prepares again before the
+host resumes at the same position. The room code stays the same. The Plex
+server must allow transcoding, and each screen needs to play H.264 and HLS.
+
+On the 11th-generation Fire HD 10s, test one movie that already plays and
+one that previously gave you a black screen. Check for a visible picture on
+both tablets. Pause, seek, and resume, then stop the room. In Plex Dashboard,
+look for one Backseat Movies session and check the video transcode details
+for the problem title. Repeat with an Android host and a desktop host.
+[Amazon Fire HD specifications](https://developer.amazon.com/docs/device-specs/ft-device-specifications-firehd-models.html)
+· [Plex playback modes](https://support.plex.tv/articles/200430303-streaming-overview/)
+
 The preview retrieves original single-file movies and checks the byte
 count before making the file available offline. Streaming forwards seekable movie ranges through the room host.
-Download resumption, transcoding, TV libraries, rentals, and playback
-while downloading remain outside this preview. Hosts can still play ordinary local
+Download resumption, TV libraries, rentals, and playback while downloading
+remain outside this preview. Hosts can still play ordinary local
 files offline without a Plex account.
 
 Automatic tests use a mock Plex Media Server. Verify with a real Plex

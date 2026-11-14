@@ -24,6 +24,7 @@ export function createCoordinator({
     host: r.host,
     viewerPause: r.viewerPause,
     code: r.code,
+    ...(r.movie?.transcode && { plexDirect: true }),
   });
   function reportPlayback(room, stopped = false) {
     if (!room.movie?.reportTimeline) return;
@@ -63,6 +64,8 @@ export function createCoordinator({
   };
   function endRoom(room) {
     reportPlayback(room, true);
+    room.transcoding?.abort();
+    void room.movie?.hls?.close();
     rooms.delete(room.code);
     for (const member of room.members.values()) {
       const peer = member.peer;
@@ -85,7 +88,11 @@ export function createCoordinator({
     return {
       name: room.movie.name,
       size: room.movie.size,
-      url: `/stream/${room.code}/${member.streamToken}`,
+      url: `/stream/${room.code}/${member.streamToken}${room.movie.hls ? "/hls/movie.m3u8" : ""}`,
+      ...(room.movie.hls && {
+        delivery: "hls",
+        ...(room.movie.duration > 0 && { duration: room.movie.duration }),
+      }),
     };
   }
 
@@ -98,16 +105,31 @@ export function createCoordinator({
       throw new Error(
         "Update older viewers or remove their disconnected screens before changing movies.",
       );
-    reportPlayback(room, true);
+    updateMovie(room, movie);
+    checkPlaybackCompatibility(room);
+  }
+
+  function updateMovie(
+    room,
+    movie,
+    position = 0,
+    reason = "New movie. Prepare this screen.",
+  ) {
+    room.transcoding?.abort();
+    room.transcoding = null;
+    if (!movie.hls) {
+      reportPlayback(room, true);
+      void room.movie?.hls?.close();
+    }
     room.movie = movie;
     room.mediaRevision++;
     room.touched = now();
     room.state = {
       seq: room.state.seq + 1,
-      position: 0,
+      position,
       at: now(),
       playing: false,
-      reason: "New movie. Prepare this screen.",
+      reason,
     };
     for (const member of room.members.values()) {
       member.ready = false;
@@ -121,6 +143,85 @@ export function createCoordinator({
       });
     }
     broadcast(room);
+  }
+
+  function canDirectPlay(format, playback) {
+    if (!format || !playback) return true;
+    const mp4 = ["mp4", "m4v"].includes(format.container);
+    const regularSize =
+      format.width > 0 &&
+      format.width <= 1920 &&
+      format.height > 0 &&
+      format.height <= 1080;
+    if (!mp4 || !regularSize || format.audio !== "aac" || format.bitDepth > 8)
+      return false;
+    if (format.video === "h264")
+      return (
+        playback.avc &&
+        !(format.level > 41) &&
+        ["baseline", "constrained baseline", "main", "high"].includes(
+          format.profile,
+        )
+      );
+    if (format.video === "hevc")
+      return (
+        playback.hevc && !(format.level > 123) && format.profile === "main"
+      );
+    return false;
+  }
+
+  function checkPlaybackCompatibility(room, reportedBy) {
+    const original = room.movie;
+    if (!original?.transcode || room.transcoding) return;
+    const screens = [...room.members.values()].filter((screen) => screen.peer);
+    if (
+      !reportedBy &&
+      screens.every((screen) =>
+        canDirectPlay(original.directPlayback, screen.playback),
+      )
+    )
+      return;
+    if (
+      screens.some((screen) => !screen.playback?.hls || !screen.movieUpdates)
+    ) {
+      if (reportedBy)
+        send(reportedBy, {
+          type: "error",
+          message:
+            "Every screen needs an updated H.264-compatible player before Plex can convert this movie.",
+        });
+      return;
+    }
+    const host = room.members.get(room.host);
+    if (!host?.peer) return;
+    const job = new AbortController();
+    room.transcoding = job;
+    pause(room, "Plex is preparing a compatible picture for everyone…");
+    broadcast(room);
+    void (async () => {
+      try {
+        const compatible = await original.transcode(job.signal);
+        if (job.signal.aborted) {
+          void compatible.hls.close();
+          return;
+        }
+        room.transcoding = null;
+        updateMovie(
+          room,
+          compatible,
+          room.state.position,
+          "Plex compatibility stream. Prepare this screen.",
+        );
+      } catch {
+        if (job.signal.aborted) return;
+        room.transcoding = null;
+        pause(
+          room,
+          "Plex could not convert this movie. Check transcoding on the Plex server or choose another movie.",
+        );
+        broadcast(room);
+      }
+    })();
   }
 
   function connect(peer) {
@@ -172,6 +273,13 @@ export function createCoordinator({
           if (!room) return fail("Session not found. Check address and code.");
           if (room.mediaRevision > 0 && m.movieUpdates !== true)
             return fail("Update Backseat Movies to join this room.");
+          if (
+            (room.transcoding || room.movie?.hls) &&
+            (m.movieUpdates !== true || m.playback?.hls !== true)
+          )
+            return fail(
+              "This screen needs an updated H.264-compatible player to join.",
+            );
           member = m.token
             ? [...room.members.values()].find((p) => p.token === m.token)
             : null;
@@ -193,6 +301,14 @@ export function createCoordinator({
             if (!room.host) room.host = member.id;
           }
           member.movieUpdates = m.movieUpdates === true;
+          member.playback =
+            m.playback && typeof m.playback === "object"
+              ? {
+                  avc: m.playback.avc === true,
+                  hevc: m.playback.hevc === true,
+                  hls: m.playback.hls === true,
+                }
+              : null;
           const previous = member.peer;
           member.peer = peer;
           previous?.close(1000, "Replaced by rejoin");
@@ -214,15 +330,24 @@ export function createCoordinator({
             ...(room.movie && { sharedMovie: movieForMember(room, member) }),
           });
           broadcast(room);
+          checkPlaybackCompatibility(room);
           return;
         }
         if (
-          ["ready", "buffer", "command", "telemetry"].includes(m.type) &&
+          [
+            "ready",
+            "buffer",
+            "command",
+            "telemetry",
+            "picture-problem",
+          ].includes(m.type) &&
           (m.mediaRevision ?? 0) !== room.mediaRevision
         )
           return;
         room.touched = now();
-        if (m.type === "ready") {
+        if (m.type === "picture-problem") {
+          checkPlaybackCompatibility(room, peer);
+        } else if (m.type === "ready") {
           member.media = m.media;
           member.ready =
             m.ready &&
@@ -284,6 +409,8 @@ export function createCoordinator({
             }
             return;
           }
+          if (room.transcoding && m.action === "play")
+            return fail("Plex is preparing the compatible stream.");
           const players = [...room.members.values()],
             base = players[0].media;
           if (

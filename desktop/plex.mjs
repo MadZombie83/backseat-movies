@@ -1,3 +1,4 @@
+import { createPlexHls } from "./plex-hls.mjs";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm, statfs } from "node:fs/promises";
@@ -218,12 +219,40 @@ export function createPlexClient(
         }
         reporting = false;
       }
+      const video = list(part.Stream).find((stream) => Number(stream.streamType) === 1);
       return {
         name: String(movie.title),
         size: expected,
         contentType,
         openRange,
         reportTimeline,
+        directPlayback: {
+          container: format(media),
+          video: media.videoCodec,
+          audio: media.audioCodec,
+          profile: String(media.videoProfile || video?.profile || "").toLowerCase(),
+          bitDepth: Number(video?.bitDepth) || 8,
+          level: Number(video?.level) || 0,
+          width: Number(media.width),
+          height: Number(media.height),
+        },
+        async transcode(signal) {
+          const hls = await createPlexHls({
+            request,
+            origin: server.origin,
+            movieId,
+            mediaIndex: list(movie.Media).indexOf(media),
+            session,
+            signal,
+          });
+          return {
+            name: String(movie.title),
+            size: expected,
+            duration: Number(media.duration || movie.duration) / 1000,
+            hls,
+            reportTimeline,
+          };
+        },
       };
     },
     async download(movieId, folder, signal, progress) {

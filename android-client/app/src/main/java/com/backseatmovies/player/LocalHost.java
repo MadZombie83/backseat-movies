@@ -45,15 +45,13 @@ final class LocalHost implements AutoCloseable {
     private final java.util.concurrent.ExecutorService reporter = new java.util.concurrent.ThreadPoolExecutor(
             1, 1, 0, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(8),
             new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
-    private MovieSource movie;
     private final Map<String, Asset> assets;
     private final LocalRoom room;
     private Channel listener;
 
     LocalHost(MovieSource movie, Map<String, Asset> assets, LongSupplier clock) {
-        this.movie = movie;
         this.assets = assets;
-        room = new LocalRoom(clock, movie, reporter);
+        room = new LocalRoom(clock, movie, reporter, streamWorker, loop.next());
     }
 
     int start(String bindAddress) throws IOException {
@@ -85,7 +83,6 @@ final class LocalHost implements AutoCloseable {
     java.util.concurrent.Future<?> replaceMovie(MovieSource replacement) {
         return loop.next().submit(() -> {
             room.replaceMovie(replacement);
-            movie = replacement;
             return null;
         });
     }
@@ -144,8 +141,14 @@ final class LocalHost implements AutoCloseable {
             }
             String path = new QueryStringDecoder(request.uri()).path();
             boolean head = request.method().equals(HttpMethod.HEAD);
-            if (room.canStream(path)) {
-                serveMovie(context, request.headers().get(HttpHeaderNames.RANGE), head);
+            if (path.startsWith("/stream/")) {
+                int hlsIndex = path.indexOf("/hls/");
+                MovieSource movie = room.streamSource(hlsIndex < 0 ? path : path.substring(0, hlsIndex));
+                if (movie instanceof PlexHls hls && hlsIndex >= 0)
+                    serveHls(context, hls, path.substring(hlsIndex + 5), head);
+                else if (movie != null && !(movie instanceof PlexHls) && hlsIndex < 0)
+                    serveMovie(context, movie, request.headers().get(HttpHeaderNames.RANGE), head);
+                else empty(context, HttpResponseStatus.NOT_FOUND);
                 return;
             }
             Asset asset = assets.get("/".equals(path) ? "/index.html" : path);
@@ -233,7 +236,33 @@ final class LocalHost implements AutoCloseable {
         }
     }
 
-    private void serveMovie(ChannelHandlerContext context, String rangeHeader, boolean head) {
+    private void serveHls(ChannelHandlerContext context, PlexHls movie, String key, boolean head) {
+        if (!key.matches("movie\\.m3u8|[0-9]+(\\.m3u8)?")) {
+            empty(context, HttpResponseStatus.NOT_FOUND);
+            return;
+        }
+        try {
+            streamWorker.execute(() -> {
+                try {
+                    PlexHls.Resource resource = movie.open(key);
+                    if (resource == null) {
+                        empty(context, HttpResponseStatus.NOT_FOUND);
+                        return;
+                    }
+                    FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK,
+                            head ? Unpooled.EMPTY_BUFFER : Unpooled.wrappedBuffer(resource.data()));
+                    headers(response, resource.type(), resource.data().length);
+                    context.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+                } catch (IOException error) {
+                    empty(context, HttpResponseStatus.BAD_GATEWAY);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            empty(context, HttpResponseStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
+    private void serveMovie(ChannelHandlerContext context, MovieSource movie, String rangeHeader, boolean head) {
         MovieRange range = MovieRange.parse(rangeHeader, movie.size());
         if (range == null) {
             FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1,

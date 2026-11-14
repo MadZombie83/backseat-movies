@@ -31,7 +31,7 @@ On Windows or Linux, open **Help → Backseat Movies Help**, or press **F1**. On
 
 ## Stream or download from Plex
 
-On Windows, Linux, Android, and Fire OS, open **Plex** to stream or download an authorized movie from a personal Plex Media Server library. The app remembers your sign-in when secure storage is available. Live streams report one playback session for the room to your Plex server. Downloaded movies can be hosted offline. [Plex setup and dashboard check](docs/PLEX.md)
+On Windows, Linux, Android, and Fire OS, open **Plex** to stream or download an authorized movie from a personal Plex Media Server library. The app remembers your sign-in when secure storage is available. Live streams report one playback session for the room to your Plex server. Downloaded movies can be hosted offline. If a screen can’t play the original, the host can ask Plex for one shared H.264/AAC stream. [Plex setup, picture troubleshooting, and dashboard check](docs/PLEX.md)
 
 Use **Change movie** on an installed host to switch the room’s movie. Viewers keep their room code and prepare the new movie on their screens.
 

@@ -248,3 +248,42 @@ test("live Plex reporting follows the room timeline once despite multiple screen
     ["stopped", 15000, 60000],
   ]);
 });
+
+test("a screen that cannot decode HEVC requests one compatible Plex stream for the room", async () => {
+  const compatibilityMovie = {
+    name: "Plex movie",
+    size: 512,
+    duration: 60,
+    hls: { close() {} },
+  };
+  let requests = 0;
+  const movie = {
+    name: compatibilityMovie.name,
+    size: compatibilityMovie.size,
+    directPlayback: { container: "mp4", video: "hevc", audio: "aac", width: 1920, height: 1080, profile: "main" },
+    async transcode() {
+      requests++;
+      return compatibilityMovie;
+    },
+  };
+  const coordinator = createCoordinator({ now: () => 500, takeLaunchMovie: () => movie });
+  const capabilities = { movieUpdates: true, playback: { avc: true, hevc: true, hls: true } };
+  const host = screen(coordinator, { ...capabilities, create: true, launch: "a".repeat(48) });
+  const before = host.latest("welcome");
+  assert.equal(requests, 0);
+  host.send({ type: "command", action: "seek", position: 12 });
+  const viewer = screen(coordinator, { ...capabilities, code: before.code, playback: { ...capabilities.playback, hevc: false } });
+  viewer.send({ type: "picture-problem" });
+  await Promise.resolve();
+  assert.equal(requests, 1);
+  const after = host.latest("movie-changed");
+  assert.equal(after.mediaRevision, 1);
+  assert.equal(after.sharedMovie.delivery, "hls");
+  assert.equal(viewer.latest("state").state.position, 12);
+  assert.equal(viewer.latest("state").state.playing, false);
+  assert.equal(coordinator.movieForStream(before.code, before.sharedMovie.url.split("/").at(-1)), null);
+  assert.equal(coordinator.rooms.get(before.code).members.size, 2);
+
+  host.send({ type: "picture-problem", mediaRevision: 1 });
+  assert.equal(requests, 1);
+});

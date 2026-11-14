@@ -21,10 +21,11 @@ final class LocalRoom {
     private final String code = Integer.toString(100000 + RANDOM.nextInt(900000));
     private final Map<String, Member> members = new LinkedHashMap<>();
     private final LongSupplier clock;
-    private String movieName;
-    private long movieSize;
+    private MovieSource movie;
+    private PlexMovie converting;
+    private final java.util.concurrent.Executor streamWorker;
+    private final java.util.concurrent.Executor eventLoop;
     private long mediaRevision;
-    private PlexMovie.Timeline timeline;
     private final java.util.concurrent.Executor reporter;
     private long reportAt;
     private long reportSeq;
@@ -38,12 +39,13 @@ final class LocalRoom {
     private boolean viewerPause;
     private String reason = "Prepare every screen";
 
-    LocalRoom(LongSupplier clock, MovieSource source, java.util.concurrent.Executor reporter) {
+    LocalRoom(LongSupplier clock, MovieSource source, java.util.concurrent.Executor reporter,
+              java.util.concurrent.Executor streamWorker, java.util.concurrent.Executor eventLoop) {
         this.clock = clock;
-        movieName = source.name();
-        movieSize = source.size();
+        movie = source;
+        this.streamWorker = streamWorker;
+        this.eventLoop = eventLoop;
         this.reporter = reporter;
-        timeline = source instanceof PlexMovie plex ? plex.timeline() : null;
         at = clock.getAsLong();
     }
 
@@ -56,6 +58,16 @@ final class LocalRoom {
         double duration;
         boolean ready;
         boolean movieUpdates;
+        JSONObject playback;
+
+        boolean supportsHls() {
+            return movieUpdates && playback != null && Boolean.TRUE.equals(playback.opt("hls"));
+        }
+
+        boolean canDirectPlay(PlexMovie.Format format) {
+            return playback == null || format == null || format.canDirectPlay(
+                    Boolean.TRUE.equals(playback.opt("avc")), Boolean.TRUE.equals(playback.opt("hevc")));
+        }
         long left;
         Long drift;
 
@@ -97,16 +109,20 @@ final class LocalRoom {
                     if ("hello".equals(type)) join(message, now);
                     else error("Pair first");
                 } else {
-                    if (("ready".equals(type) || "buffer".equals(type) || "command".equals(type) || "telemetry".equals(type))
+                    if (("ready".equals(type) || "buffer".equals(type) || "command".equals(type) || "telemetry".equals(type)
+                            || "picture-problem".equals(type))
                             && finiteOrZero(message, "mediaRevision") != mediaRevision) return;
                     switch (type) {
+                        case "picture-problem":
+                            checkCompatibility(peer);
+                            break;
                         case "ready":
                             JSONObject media = message.optJSONObject("media");
                             Object ready = message.opt("ready");
                             if (!(ready instanceof Boolean)) throw new JSONException("ready");
                             member.duration = media == null ? 0 : finiteOrZero(media, "duration");
                             member.ready = Boolean.TRUE.equals(ready) && media != null
-                                    && finiteOrZero(media, "size") == movieSize
+                                    && finiteOrZero(media, "size") == movie.size()
                                     && member.duration > 0 && member.duration <= 604800;
                             if (!member.ready) pause("A screen is not ready", now);
                             broadcast();
@@ -188,6 +204,12 @@ final class LocalRoom {
                 error("Update Backseat Movies to join this room.");
                 return;
             }
+            JSONObject playback = message.optJSONObject("playback");
+            if ((converting != null || movie instanceof PlexHls)
+                    && (!supportsUpdates || playback == null || !Boolean.TRUE.equals(playback.opt("hls")))) {
+                error("This screen needs an updated H.264-compatible player to join.");
+                return;
+            }
             String resumeToken = message.optString("token", "");
             for (Member candidate : members.values()) {
                 if (candidate.token.equals(resumeToken)) member = candidate;
@@ -208,6 +230,7 @@ final class LocalRoom {
                 if (create) host = member.id;
             }
             member.movieUpdates = supportsUpdates;
+            member.playback = playback;
             Peer previous = member.peer;
             member.peer = peer;
             if (previous != null) previous.close();
@@ -217,6 +240,7 @@ final class LocalRoom {
             peer.send(json("v", 1, "type", "welcome", "id", member.id, "token", member.token, "code", code,
                     "mediaRevision", mediaRevision, "sharedMovie", sharedMovie(member)));
             broadcast();
+            checkCompatibility(null);
         }
 
         private void removeScreen(String id) {
@@ -235,6 +259,10 @@ final class LocalRoom {
 
         private void command(JSONObject message, long now) throws JSONException {
             String action = message.getString("action");
+            if (converting != null && "play".equals(action)) {
+                error("Plex is preparing the compatible stream.");
+                return;
+            }
             double next = number(message, "position");
             if (next < 0 || next > 604800 || !("play".equals(action)
                     || "pause".equals(action) || "seek".equals(action))) {
@@ -288,14 +316,21 @@ final class LocalRoom {
             if (!player.movieUpdates)
                 throw new java.io.IOException("Update older viewers before changing movies.");
         }
-        reportPlayback(true);
-        timeline = source instanceof PlexMovie plex ? plex.timeline() : null;
-        movieName = source.name();
-        movieSize = source.size();
+        updateMovie(source, false);
+        checkCompatibility(null);
+    }
+
+    private void updateMovie(MovieSource source, boolean sameMovie) {
+        converting = null;
+        if (!sameMovie) {
+            reportPlayback(true);
+            closePlexHls(movie);
+            position = 0;
+        }
+        movie = source;
         mediaRevision++;
         playing = false;
-        position = 0;
-        pause("New movie. Prepare this screen.", clock.getAsLong());
+        pause(sameMovie ? "Plex compatibility stream. Prepare this screen." : "New movie. Prepare this screen.", clock.getAsLong());
         for (Member player : members.values()) {
             player.ready = false;
             player.duration = 0;
@@ -307,12 +342,76 @@ final class LocalRoom {
         broadcast();
     }
 
+    private void checkCompatibility(Peer reportedBy) {
+        if (!(movie instanceof PlexMovie original) || original.converter() == null || converting != null) return;
+        if (reportedBy == null && members.values().stream().filter(screen -> screen.peer != null)
+                .allMatch(screen -> screen.canDirectPlay(original.format()))) return;
+        if (members.values().stream().anyMatch(screen -> screen.peer != null && !screen.supportsHls())) {
+            if (reportedBy != null) reportedBy.send(json("v", 1, "type", "error", "message",
+                    "Every screen needs an updated H.264-compatible player before Plex can convert this movie."));
+            return;
+        }
+        if (host == null || members.get(host).peer == null) return;
+        converting = original;
+        pause("Plex is preparing a compatible picture for everyone…", clock.getAsLong());
+        broadcast();
+        try {
+            streamWorker.execute(() -> {
+                PlexHls compatible;
+                try {
+                    compatible = original.converter().open(original);
+                } catch (java.io.IOException failure) {
+                    onLoop(() -> conversionFailed(original), null);
+                    return;
+                }
+                onLoop(() -> {
+                    if (converting == original) updateMovie(compatible, true);
+                    else closePlexHls(compatible);
+                }, compatible);
+            });
+        } catch (java.util.concurrent.RejectedExecutionException unavailable) {
+            conversionFailed(original);
+        }
+    }
+
+    private void onLoop(Runnable update, PlexHls resource) {
+        try {
+            eventLoop.execute(update);
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            if (resource != null) resource.close();
+        }
+    }
+
+    private void conversionFailed(PlexMovie original) {
+        if (converting != original) return;
+        converting = null;
+        pause("Plex could not convert this movie. Check transcoding on the Plex server or choose another movie.",
+                clock.getAsLong());
+        broadcast();
+    }
+
+    private void closePlexHls(MovieSource source) {
+        if (source instanceof PlexHls hls) {
+            try {
+                streamWorker.execute(hls::close);
+            } catch (java.util.concurrent.RejectedExecutionException closed) {
+                // Plex expires an abandoned transcode session.
+            }
+        }
+    }
+
     private JSONObject sharedMovie(Member player) {
-        return json("name", movieName, "size", movieSize, "url", "/stream/" + code + "/" + player.streamToken);
+        String url = "/stream/" + code + "/" + player.streamToken;
+        if (movie instanceof PlexHls hls)
+            return json("name", movie.name(), "size", movie.size(), "url", url + "/hls/" + PlexHls.ROOT,
+                    "delivery", "hls", "duration", hls.duration());
+        return json("name", movie.name(), "size", movie.size(), "url", url);
     }
 
     void end() {
         reportPlayback(true);
+        converting = null;
+        closePlexHls(movie);
         ended = true;
         for (Member player : members.values()) {
             if (player.peer != null) player.peer.send(json("v", 1, "type", "room-ended"));
@@ -329,11 +428,11 @@ final class LocalRoom {
 
     String inviteCode() { return host == null ? null : code; }
 
-    boolean canStream(String path) {
+    MovieSource streamSource(String path) {
         for (Member player : members.values()) {
-            if (player.peer != null && path.equals("/stream/" + code + "/" + player.streamToken)) return true;
+            if (player.peer != null && path.equals("/stream/" + code + "/" + player.streamToken)) return movie;
         }
-        return false;
+        return null;
     }
 
     void sweep() {
@@ -351,6 +450,7 @@ final class LocalRoom {
     }
 
     private void reportPlayback(boolean stopped) {
+        PlexMovie.Timeline timeline = movie.timeline();
         if (timeline == null) return;
         long current = clock.getAsLong();
         if ((reportDuration == 0 && (stopped || !playing)) || (!stopped && playing && current < at)) return;
@@ -375,7 +475,7 @@ final class LocalRoom {
         }
         JSONObject message = json("v", 1, "type", "state", "code", code, "host", host, "viewerPause", viewerPause,
                 "state", json("seq", seq, "position", position, "at", at, "playing", playing, "reason", reason),
-                "players", roster);
+                "players", roster, "plexDirect", movie instanceof PlexMovie plex && plex.converter() != null);
         for (Member player : members.values()) if (player.peer != null) player.peer.send(message);
         reportPlayback(false);
     }

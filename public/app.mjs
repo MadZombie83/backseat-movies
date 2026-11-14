@@ -66,6 +66,30 @@ const send = (m) => {
   if (ws?.readyState === 1)
     ws.send(JSON.stringify({ v: VERSION, mediaRevision, ...m }));
 };
+const canPlay = (codec) =>
+  !!v.canPlayType(`video/mp4; codecs="${codec}, mp4a.40.2"`);
+const avcFormat = 'video/mp4; codecs="avc1.640029, mp4a.40.2"';
+const mseAvc = () =>
+  [window.MediaSource, window.ManagedMediaSource].some((source) =>
+    source?.isTypeSupported(avcFormat),
+  );
+const nativeHls = () => !!v.canPlayType("application/vnd.apple.mpegurl");
+const playback = {
+  avc: canPlay("avc1.640029"),
+  hevc: canPlay("hvc1.1.6.L123.B0"),
+  hls: canPlay("avc1.640029") && (nativeHls() || mseAvc()),
+};
+let hlsPlayer;
+let plexDirect = false;
+let reportedRevision = -1;
+
+function reportPictureProblem() {
+  if (!connected || !plexDirect || reportedRevision === mediaRevision) return;
+  reportedRevision = mediaRevision;
+  send({ type: "picture-problem" });
+  status("Asking the host for a compatible picture…");
+}
+
 const ready = () => {
   updateMovieControls();
   if (!prepared) $("setupPanel").open = true;
@@ -86,6 +110,8 @@ function clearRoom(message) {
   id = host = state = undefined;
   seq = -1;
   mediaRevision = 0;
+  plexDirect = false;
+  reportedRevision = -1;
   peers = [];
   viewerPause = prepared = playbackAuthorized = autoplayBlocked = false;
   v.pause();
@@ -108,6 +134,8 @@ function connect(create = false, launch) {
   peers = [];
   seq = -1;
   mediaRevision = 0;
+  plexDirect = false;
+  reportedRevision = -1;
   state = undefined;
   samples = [];
   offset = 0;
@@ -128,6 +156,7 @@ function connect(create = false, launch) {
     send({
       type: "hello",
       movieUpdates: true,
+      playback,
       create,
       launch,
       code: creds?.code || $("code").value,
@@ -185,6 +214,7 @@ function connect(create = false, launch) {
       display.refresh();
     }
     if (m.type === "error") {
+      reportedRevision = -1;
       status(m.message);
       if (!connected) {
         clearRoom(m.message);
@@ -202,6 +232,8 @@ function connect(create = false, launch) {
     }
     if (m.type === "state") {
       host = m.host;
+      plexDirect = m.plexDirect === true;
+      $("pictureProblem").hidden = !plexDirect;
       peers = m.players;
       viewerPause = m.viewerPause === true;
       $("players").replaceChildren(
@@ -225,6 +257,8 @@ function connect(create = false, launch) {
         }),
       );
       if (m.state.seq > seq) {
+        if (m.state.reason?.startsWith("Plex could not convert"))
+          reportedRevision = -1;
         seq = m.state.seq;
         state = m.state;
         clearTimeout(playTimer);
@@ -281,6 +315,8 @@ function connect(create = false, launch) {
 }
 function setSharedMovie(movie) {
   if (!movie && !sharedMovie) return;
+  hlsPlayer?.destroy();
+  hlsPlayer = undefined;
   sharedMovie = movie;
   media = null;
   if (objectURL) URL.revokeObjectURL(objectURL);
@@ -290,13 +326,49 @@ function setSharedMovie(movie) {
   $("localPicker").hidden = !!movie || desktopHost;
   if (movie) {
     $("media").textContent = "Streaming: " + movie.name;
-    v.src = movie.url;
+    if (movie.delivery === "hls" && mseAvc()) {
+      v.removeAttribute("src");
+      v.load();
+      void attachHls(movie);
+    } else {
+      v.src = movie.url;
+    }
   } else {
     v.removeAttribute("src");
     v.load();
     $("media").textContent = "Choose a local movie.";
   }
 }
+async function attachHls(movie) {
+  try {
+    await import("./vendor/hls.light.min.js");
+    if (sharedMovie !== movie) return;
+    if (!globalThis.Hls?.isSupported()) {
+      if (!nativeHls()) throw new Error("HLS is unavailable");
+      v.src = movie.url;
+      return;
+    }
+    hlsPlayer = new globalThis.Hls({
+      enableWorker: false,
+      backBufferLength: 30,
+    });
+    hlsPlayer.on(globalThis.Hls.Events.ERROR, (_, failure) => {
+      if (!failure.fatal || sharedMovie !== movie) return;
+      prepared = playbackAuthorized = false;
+      media = null;
+      ready();
+      status(
+        "This screen could not load the Plex compatibility stream. Check Plex and try reconnecting.",
+      );
+    });
+    hlsPlayer.loadSource(movie.url);
+    hlsPlayer.attachMedia(v);
+  } catch {
+    if (sharedMovie === movie)
+      status("This screen could not open the Plex compatibility stream.");
+  }
+}
+
 function schedulePlay() {
   clearTimeout(playTimer);
   if (media && localStartAt() > performance.now() + offset)
@@ -379,18 +451,34 @@ $("file").onchange = () => {
 v.onloadedmetadata = () => {
   const f = sharedMovie || $("file").files[0];
   if (!f) return;
-  if (!Number.isFinite(v.duration) || v.duration <= 0) return;
-  media = { size: f.size, duration: v.duration };
+  const duration = f.duration || v.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return;
+  media = { size: f.size, duration };
   updateMovieControls();
   if (sharedMovie && state && !state.playing) alignPosition(localTarget());
   $("media").textContent =
-    `${sharedMovie ? "Streaming: " : ""}${f.name} · ${v.duration.toFixed(1)} seconds`;
+    `${sharedMovie ? "Streaming: " : ""}${f.name} · ${duration.toFixed(1)} seconds`;
+};
+$("pictureProblem").onclick = () => {
+  // An explicit click also lets users retry a failed compatibility request.
+  reportedRevision = -1;
+  reportPictureProblem();
 };
 v.onerror = () => {
   prepared = false;
   playbackAuthorized = false;
   media = null;
   ready();
+  if (
+    plexDirect &&
+    [
+      MediaError.MEDIA_ERR_DECODE,
+      MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED,
+    ].includes(v.error?.code)
+  ) {
+    reportPictureProblem();
+    return;
+  }
   status(
     v.error?.code === MediaError.MEDIA_ERR_NETWORK
       ? "Movie connection interrupted. Check the connection to the host."
@@ -409,6 +497,11 @@ $("prepare").onclick = async () => {
     await v.play();
     if (source !== v.src || socket !== ws || wasConnected !== connected) return;
     v.pause();
+    if (plexDirect && !v.videoWidth) {
+      updateMovieControls();
+      reportPictureProblem();
+      return;
+    }
     prepared = true;
     playbackAuthorized = true;
     autoplayBlocked = false;
@@ -465,6 +558,7 @@ function updateMovieControls() {
     !!sharedMovie || desktopHost || nativeRoom || tvViewer;
   $("create").hidden = connected || desktopHost || nativeRoom || tvViewer;
   $("joinForm").hidden = connected || desktopJoin;
+  $("pictureProblem").hidden = !connected || !plexDirect;
   $("hostMovie").hidden =
     !desktopHost &&
     !(nativeRoom && parent && location.hostname === "127.0.0.1");
