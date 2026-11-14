@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.11 | Git tag v1.0.11-preview
+Backseat Movies — Preview v1.0.12 | Git tag v1.0.12-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.11-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.12-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.11-source.zip
-    cd Backseat-Movies-1.0.11-preview
+    unzip Backseat-Movies-Preview-v1.0.12-source.zip
+    cd Backseat-Movies-1.0.12-preview
 
 You can also build from the existing development checkout:
 
@@ -47,16 +47,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.11-preview/. Each run gets its own build folder.
+releases/v1.0.12-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.11-preview/
-    find releases/v1.0.11-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.12-preview/
+    find releases/v1.0.12-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.11-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.11-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.11-preview-Android.apk
+    Backseat-Movies-1.0.12-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.12-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.12-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -75,7 +75,7 @@ Turn off cellular data and keep the host app visible.
 
 1. On the Galaxy, tap Host local movie and select the MP4. The app
    opens the player and creates a room. Leave the phone app visible.
-2. Use Room QR to share the link. For manual pairing, open
+2. Use Invite screens to share the link. For manual pairing, open
    Connections on the host to see its address. On each Fire,
    paste the link or address and tap Join another host. With a plain
    address, enter the six-digit code from the parent’s Room row.
@@ -86,7 +86,8 @@ Turn off cellular data and keep the host app visible.
 
 On desktop, click Host a movie and select a local MP4. The file is
 streamed by the room host and viewers skip local file selection.
-Share the address and room code shown in the Room row. Host a new
+In the Room row, click Invite screens to show the QR and room link.
+Use the displayed address and code for manual joining. Host a new
 movie creates a fresh room with a new code.
 
 To join from the AppImage or Windows app, select Join another host
@@ -99,7 +100,7 @@ Connections on the host, and tap Start offline Wi-Fi. Grant
 the requested permission. Join the displayed network in each viewer's
 Wi-Fi settings. Then host a local movie and start a parent session.
 
-Tap Room QR on the host after the room opens. Scan it with a
+Tap Invite screens on the host after the room opens. Scan it with a
 viewer camera that opens links, or copy the link into Connect to host
 on Android or Join another host on desktop. The link includes the
 room code. The address and six-digit code still work separately.
@@ -138,7 +139,7 @@ See docs/PLEX.md for setup and device acceptance.
 6. TEST A BROWSER VIEWER ON AN ANDROID HOST
 
 On the Galaxy, select Host local movie. On the other phone, join the
-same Wi-Fi or the Galaxy hotspot and open the Room QR link in Chrome.
+same Wi-Fi or the Galaxy hotspot and open the Invite screens link in Chrome.
 For manual joining, open the full http:// address and port from
 Connections, then enter the room code. Prepare both screens and start
 playback on the host. Repeat in Silk on a Fire HD 10 when available.
@@ -150,7 +151,29 @@ another device needs trusted HTTPS. The host must stay reachable
 throughout playback. If the page fails to open, check the host address,
 Wi-Fi, and whether the hotspot allows devices to reach the host.
 
-7. IF A CHECK OR BUILD FAILS
+7. TEST NETWORK DISCOVERY AND WI-FI DIRECT
+
+Start a room, then open Find hosts from Join another host on desktop
+or Connections on Android. On the same private Wi-Fi, choose the
+listed host and enter the room code. If discovery finds nothing, use
+the full IP address and port from Invite screens. Discovery uses
+UDP 8788. Playback uses the HTTP port shown in the invite.
+
+With the phone hotspot off, try Connections > Start Wi-Fi Direct on
+the Galaxy. Scan the Wi-Fi QR, or use the displayed name and password
+in the other screens’ Wi-Fi settings. Host a movie and tap Invite
+screens for the room QR. From that dialog, Wi-Fi QR brings back the
+network code. The app’s local-only hotspot offers the same two codes. Try browser playback while the network has no internet.
+Test the Galaxy and Fire HD 10s on a router and directly. Some devices
+or networks may block discovery or Wi-Fi Direct connections.
+
+8. LEAVING A ROOM
+
+Viewers can tap Leave room to return to the join screen. The host
+can tap Stop hosting to close the room for everyone. A brief network
+drop keeps the room available for rejoining.
+
+9. IF A CHECK OR BUILD FAILS
 
 If the Windows check cannot find makensis on a different laptop, run:
 

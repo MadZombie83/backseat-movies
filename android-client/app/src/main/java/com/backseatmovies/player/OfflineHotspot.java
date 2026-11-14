@@ -63,14 +63,19 @@ final class OfflineHotspot implements AutoCloseable {
         }
     }
 
-    String connectionDetails() {
-        if (reservation == null) return "";
+    WifiInvitation invitation() {
+        if (reservation == null) return null;
         if (Build.VERSION.SDK_INT >= 30) {
             var config = reservation.getSoftApConfiguration();
-            return "Network: " + config.getSsid() + "\nPassword: " + config.getPassphrase();
+            return new WifiInvitation(config.getSsid(), config.getPassphrase());
         }
         WifiConfiguration config = reservation.getWifiConfiguration();
-        return config == null ? "" : "Network: " + config.SSID + "\nPassword: " + config.preSharedKey;
+        return config == null ? null : new WifiInvitation(unquote(config.SSID), unquote(config.preSharedKey));
+    }
+
+    private static String unquote(String value) {
+        return value != null && value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")
+                ? value.substring(1, value.length() - 1) : value;
     }
 
     @Override public void close() {

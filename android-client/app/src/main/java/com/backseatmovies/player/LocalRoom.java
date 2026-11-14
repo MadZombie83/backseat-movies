@@ -28,6 +28,7 @@ final class LocalRoom {
     private double position;
     private long at;
     private boolean playing;
+    private boolean ended;
     private boolean viewerPause;
     private String reason = "Prepare every screen";
 
@@ -104,6 +105,19 @@ final class LocalRoom {
                             pause("A screen is buffering; wait until ready, then the host presses Play", now);
                             broadcast();
                             break;
+                        case "end-room":
+                        case "leave-room":
+                            if (member.id.equals(host)) {
+                                end();
+                            } else if ("end-room".equals(type)) {
+                                error("Only the host can end the room.");
+                            } else {
+                                members.remove(member.id);
+                                member.peer = null;
+                                peer.send(json("v", 1, "type", "room-left"));
+                                broadcast();
+                            }
+                            break;
                         case "viewer-pause":
                             if (!member.id.equals(host)) {
                                 error("Only the host can change viewer pause permission.");
@@ -140,6 +154,10 @@ final class LocalRoom {
         }
 
         private void join(JSONObject message, long now) throws JSONException {
+            if (ended) {
+                error("This room ended. Open a new invitation.");
+                return;
+            }
             boolean create = Boolean.TRUE.equals(message.opt("create"));
             if (create) {
                 if (!peer.isLocal()) {
@@ -245,6 +263,21 @@ final class LocalRoom {
         private void error(String message) {
             peer.send(json("v", 1, "type", "error", "message", message));
         }
+    }
+
+    void end() {
+        ended = true;
+        for (Member player : members.values()) {
+            if (player.peer != null) player.peer.send(json("v", 1, "type", "room-ended"));
+            player.peer = null;
+        }
+        members.clear();
+        host = null;
+        playing = false;
+        viewerPause = false;
+        position = 0;
+        at = clock.getAsLong();
+        seq++;
     }
 
     String inviteCode() { return host == null ? null : code; }

@@ -1,3 +1,4 @@
+import { advertiseHost, findHosts } from "./discovery.mjs";
 import { createPlexAuth, plexClientId } from "./plex-auth.mjs";
 import { plexDownloads } from "./plex.mjs";
 import { rm } from "node:fs/promises";
@@ -16,6 +17,8 @@ const LOOPBACK = `http://127.0.0.1:${PORT}`;
 let window;
 let coordinator;
 let localRooms;
+let stopAdvertising;
+let endLocalRoom;
 let joinWindow;
 let playerOrigin = LOOPBACK;
 let joining = false;
@@ -51,7 +54,7 @@ async function startCoordinator() {
   if (coordinator) return;
   if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535)
     throw new Error("BACKSEAT_PORT must be between 1024 and 65535");
-  const { server, rooms } = createApp({
+  const { server, rooms, endRoom } = createApp({
     sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE,
     takeLaunchMovie(token) {
       if (pendingMovie?.token !== token) return null;
@@ -75,6 +78,8 @@ async function startCoordinator() {
   }
   coordinator = server;
   localRooms = rooms;
+  endLocalRoom = endRoom;
+  stopAdvertising = advertiseHost(() => [...rooms.values()].some((room) => room.members.get(room.host)?.peer) ? PORT : null);
 }
 async function showLocalPlayer() {
   await startCoordinator();
@@ -91,8 +96,8 @@ function openJoinDialog() {
     parent: window,
     modal: true,
     width: 500,
-    height: 280,
-    resizable: false,
+    height: 460,
+    resizable: true,
     autoHideMenuBar: true,
     webPreferences: {
       preload: joinPath(app.getAppPath(), "join-preload.cjs"),
@@ -108,6 +113,11 @@ function openJoinDialog() {
   void joinWindow.loadFile(joinPath(app.getAppPath(), "join.html"));
 }
 
+ipcMain.handle("backseat:find-hosts", async (event) => {
+  if (!joinWindow || event.sender !== joinWindow.webContents || event.senderFrame !== joinWindow.webContents.mainFrame)
+    return [];
+  return (await findHosts()).filter((address) => !localAddresses().includes(address));
+});
 ipcMain.handle("backseat:join-host", async (event, address) => {
   const prompt = joinWindow;
   if (!prompt || event.sender !== prompt.webContents || event.senderFrame !== prompt.webContents.mainFrame)
@@ -435,5 +445,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on("activate", () => { if (window && !window.isDestroyed()) window.show(); });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-  app.on("before-quit", () => { coordinator?.close(); });
+  app.on("before-quit", () => { stopAdvertising?.();
+    if (localRooms) for (const room of localRooms.values()) endLocalRoom(room);
+    coordinator?.close(); });
 }

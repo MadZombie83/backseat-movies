@@ -380,3 +380,28 @@ video {
 #setupPanel:not([open]) + #status {
   margin-bottom: 0;
 }
+
+#inviteDialog {
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+}
+#inviteDialog::backdrop {
+  background: #020915bd;
+}
+#inviteQr {
+  display: block;
+  width: min(100%, 230px);
+  height: auto;
+  margin: 10px auto;
+}
+#inviteLink {
+  width: 100%;
+}
+#inviteDialog form {
+  display: inline-block;
+  margin: 8px 0 0;
+}

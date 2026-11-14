@@ -80,9 +80,22 @@ final class LocalHost implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (listener != null) listener.close();
-        clients.close().addListener(future -> streamWorker.shutdown());
-        loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
+        if (listener == null) {
+            streamWorker.shutdown();
+            loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
+            return;
+        }
+        Channel active = listener;
+        listener = null;
+        active.eventLoop().execute(() -> {
+            active.close();
+            room.end();
+            // Let queued room-ended WebSocket frames flush before closing sockets.
+            active.eventLoop().schedule(() -> {
+                clients.close().addListener(future -> streamWorker.shutdown());
+                loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
+            }, 200, TimeUnit.MILLISECONDS);
+        });
     }
 
     String inviteCode() { return room.inviteCode(); }

@@ -28,6 +28,16 @@ export function createCoordinator({
   const broadcast = (r) => {
     for (const m of r.members.values()) send(m.peer, snapshot(r));
   };
+  function endRoom(room) {
+    rooms.delete(room.code);
+    for (const member of room.members.values()) {
+      const peer = member.peer;
+      member.peer = null;
+      send(peer, { type: "room-ended" });
+      peer?.close(1000, "Room ended");
+    }
+    room.members.clear();
+  }
   const pause = (r, reason) => {
     r.state = {
       seq: r.state.seq + 1,
@@ -159,6 +169,18 @@ export function createCoordinator({
               from: member.id,
               data: m.data,
             });
+        } else if (m.type === "end-room" || m.type === "leave-room") {
+          if (member.id === room.host) {
+            endRoom(room);
+          } else if (m.type === "end-room") {
+            fail("Only the host can end the room.");
+          } else {
+            member.peer = null;
+            room.members.delete(member.id);
+            send(peer, { type: "room-left" });
+            peer.close(1000, "Left room");
+            broadcast(room);
+          }
         } else if (m.type === "viewer-pause") {
           if (member.id !== room.host)
             return fail("Only the host can change viewer pause permission.");
@@ -228,10 +250,9 @@ export function createCoordinator({
   }
 
   function sweep() {
-    for (const [code, r] of rooms) {
+    for (const r of rooms.values()) {
       if (now() - r.touched > 7200000) {
-        for (const m of r.members.values()) m.peer?.close();
-        rooms.delete(code);
+        endRoom(r);
         continue;
       }
       for (const [id, m] of r.members)
@@ -250,5 +271,5 @@ export function createCoordinator({
     return null;
   }
 
-  return { connect, sweep, rooms, movieForStream };
+  return { connect, sweep, rooms, movieForStream, endRoom };
 }

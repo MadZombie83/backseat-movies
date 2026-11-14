@@ -130,3 +130,34 @@ test("a desktop file selection applies only to the room created with its launch 
   const replay = screen(coordinator, { create: true, launch: token });
   assert.match(replay.latest("error").message, /selection expired/);
 });
+
+test("leaving removes viewers and ending the room revokes all invitations", () => {
+  const coordinator = createCoordinator({
+    now: () => 500,
+    sharedMovie: { name: "Film", size: 50 },
+  });
+  const host = screen(coordinator, { create: true });
+  const { code } = host.latest("welcome");
+  const viewer = screen(coordinator, { code });
+  const departed = viewer.latest("welcome");
+  viewer.send({ type: "end-room" });
+  assert.match(viewer.latest("error").message, /Only the host/);
+  viewer.send({ type: "leave-room" });
+  assert.ok(viewer.latest("room-left"));
+  assert.equal(host.latest("state").players.length, 1);
+  assert.equal(
+    coordinator.movieForStream(
+      code,
+      departed.sharedMovie.url.split("/").at(-1),
+    ),
+    null,
+  );
+  const next = screen(coordinator, { code });
+  host.send({ type: "end-room" });
+  assert.ok(next.latest("room-ended"));
+  assert.equal(coordinator.rooms.size, 0);
+  assert.match(
+    screen(coordinator, { code }).latest("error").message,
+    /Session not found/,
+  );
+});

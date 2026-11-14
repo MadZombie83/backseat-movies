@@ -14,6 +14,8 @@ const assets = new Map(
     "app.mjs",
     "display.mjs",
     "vendor/NoSleep.min.js",
+    "vendor/qrcode.mjs",
+    "vendor/qrcode.LICENSE.txt",
     "vendor/NoSleep.LICENSE.txt",
     "sync.mjs",
     "style.css",
@@ -117,7 +119,12 @@ export function createApp({
     clearInterval(timer);
     wss.close();
   });
-  return { server, wss, rooms: coordinator.rooms };
+  return {
+    server,
+    wss,
+    rooms: coordinator.rooms,
+    endRoom: coordinator.endRoom,
+  };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createApp({

@@ -10,12 +10,16 @@ On desktop, choose **Host a movie** and select a local video. On Android, tap **
 
 ## Join an Android-hosted room in a browser
 
-On the Android host, choose **Host local movie** and share **Room QR**,
+On the Android host, choose **Host local movie**, tap **Invite screens**, and share the QR,
 or share the full address from **Connections** and the room code.
 Browser viewers on the same reachable Wi-Fi or hotspot can open that
 link and tap **Prepare this screen**. The host taps **Start Movie**.
 Browser installation and offline shell caching are separate from
 room hosting. See the [browser and Fire test steps](docs/BUILD-COMMANDS.txt).
+
+## Find a nearby host
+
+In the installed app, choose **Find hosts** under **Join another host** on desktop or **Connections** on Android. Select the host and enter its room code. If nothing shows up, enter the full host IP address and port, or use the room link. Android can also start a **Wi-Fi Direct** group under **Connections** when there is no router. Join that network from the viewers’ Wi-Fi settings, then open the movie room.
 
 ## In-app help
 

@@ -55,6 +55,9 @@ export function parseClientMessage(raw) {
     case "viewer-pause":
       if (typeof message.allowed === "boolean") return message;
       break;
+    case "leave-room":
+    case "end-room":
+      return message;
     case "remove-screen":
       if (typeof message.id === "string" && /^[a-f0-9]{16}$/.test(message.id))
         return message;

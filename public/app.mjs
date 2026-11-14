@@ -1,3 +1,4 @@
+import qrcode from "./vendor/qrcode.mjs";
 import { setupDisplayControls } from "./display.mjs";
 import {
   VERSION,
@@ -69,6 +70,31 @@ const ready = () => {
 function save() {
   sessionStorage.setItem("pair", JSON.stringify(creds));
 }
+function clearRoom(message) {
+  const previous = ws;
+  ws = undefined;
+  previous?.close();
+  clearTimeout(playTimer);
+  connected = false;
+  creds = null;
+  sessionStorage.removeItem("pair");
+  id = host = state = undefined;
+  seq = -1;
+  peers = [];
+  viewerPause = prepared = playbackAuthorized = autoplayBlocked = false;
+  v.pause();
+  v.playbackRate = 1;
+  setSharedMovie(undefined);
+  $("code").value = "";
+  $("pairing").textContent = "";
+  $("players").replaceChildren();
+  $("sync").textContent = "Waiting for session";
+  $("setupPanel").open = true;
+  updateMovieControls();
+  display.refresh();
+  status(message);
+}
+
 function connect(create = false, launch) {
   if (ws) ws.close();
   connected = false;
@@ -105,6 +131,14 @@ function connect(create = false, launch) {
   socket.onmessage = async (e) => {
     if (ws !== socket) return;
     const m = JSON.parse(e.data);
+    if (m.type === "room-ended" || m.type === "room-left") {
+      clearRoom(
+        m.type === "room-ended"
+          ? "The host ended the room."
+          : "You left the room.",
+      );
+      return;
+    }
     if (m.type === "welcome") {
       id = m.id;
       creds = { code: m.code, token: m.token };
@@ -132,10 +166,7 @@ function connect(create = false, launch) {
     if (m.type === "error") {
       status(m.message);
       if (!connected) {
-        creds = null;
-        sessionStorage.removeItem("pair");
-        ws = undefined;
-        socket.close();
+        clearRoom(m.message);
       }
     }
     if (m.type === "pong") {
@@ -402,6 +433,12 @@ function updateMovieControls() {
     : "Room setup";
   $("roomState").classList.toggle("complete", connected);
   $("pairing").hidden = !connected;
+  $("leaveRoom").hidden = !creds?.token;
+  $("leaveRoom").textContent =
+    connected && id && id === host ? "Stop hosting" : "Leave room";
+  $("inviteScreens").hidden =
+    !parent || document.body.dataset.roomHost === "native";
+  if (!parent && $("inviteDialog").open) $("inviteDialog").close();
   const nativeRoom = document.body.dataset.roomHost === "native";
   $("localPicker").hidden = !!sharedMovie || desktopHost || nativeRoom;
   $("create").hidden = connected || desktopHost || nativeRoom;
@@ -437,6 +474,64 @@ function updateMovieControls() {
   $("movieToggle").disabled = parent && !isPlaying && $("play").disabled;
   $("movieToggle").textContent = isPlaying ? "Pause" : "Play";
 }
+$("leaveRoom").onclick = () => {
+  const hosting = connected && id && id === host;
+  if (hosting && !confirm("Stop the movie and close the room for everyone?"))
+    return;
+  if (hosting && document.body.dataset.roomHost === "native") {
+    location.assign("/stop-hosting");
+    return;
+  }
+  send({ type: hosting ? "end-room" : "leave-room" });
+  clearRoom(hosting ? "You ended the room." : "You left the room.");
+};
+
+function renderInvite() {
+  const url = new URL("/", $("inviteAddress").value);
+  url.searchParams.set("room", creds.code);
+  $("inviteLink").value = url.href;
+  $("inviteCode").textContent = creds.code;
+  $("inviteStatus").textContent = "";
+  const code = qrcode(0, "M");
+  code.addData(url.href);
+  code.make();
+  $("inviteQr").src = code.createDataURL(6);
+}
+$("inviteAddress").onchange = renderInvite;
+$("inviteScreens").onclick = async () => {
+  const room = creds?.code;
+  if (!canControlMovie()) return;
+  const addresses = desktopHost
+    ? await desktop.addresses().catch(() => [])
+    : ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+      ? []
+      : [location.origin];
+  if (!canControlMovie() || room !== creds.code) return;
+  if (!addresses.length) {
+    status(
+      "Connect this host to Wi-Fi, then try Invite screens. If running from source, open the Wi-Fi address printed by npm start -- --lan.",
+    );
+    return;
+  }
+  $("inviteAddress").replaceChildren(
+    ...addresses.map((address) => new Option(address, address)),
+  );
+  $("inviteAddressPicker").hidden = addresses.length < 2;
+  renderInvite();
+  if (!$("inviteDialog").open) $("inviteDialog").showModal();
+};
+$("copyInvite").onclick = async () => {
+  const link = $("inviteLink");
+  try {
+    await navigator.clipboard.writeText(link.value);
+    $("inviteStatus").textContent = "Link copied.";
+  } catch {
+    link.focus();
+    link.select();
+    $("inviteStatus").textContent = "Copy the selected link.";
+  }
+};
+
 function commandMovie(action, position) {
   if (action === "pause" ? canPauseMovie() : canControlMovie())
     send({ type: "command", action, position: position ?? roomPosition() });

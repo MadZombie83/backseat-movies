@@ -30,6 +30,7 @@
                 <span id="roomState">Choose how to connect</span>
               </div>
               <div class="room-actions">
+                <button id="inviteScreens" hidden>Invite screens</button>
                 <button id="hostMovie" hidden>Host a movie</button>
                 <button id="remoteHost" hidden>Join another host</button>
               </div>
@@ -82,6 +83,7 @@
               Start Movie
             </button>
           </details>
+          <button id="leaveRoom" hidden>Leave room</button>
           <p id="status" role="status">
             Enter the room code to join the movie.
           </p>
@@ -221,6 +223,23 @@
         </div>
       </div>
     </main>
+    <dialog id="inviteDialog" aria-labelledby="inviteTitle">
+      <h2 id="inviteTitle">Invite screens</h2>
+      <p>
+        On the same Wi-Fi, scan this QR code with a camera or open the room
+        link.
+      </p>
+      <label id="inviteAddressPicker" hidden
+        >Host address
+        <select id="inviteAddress"></select
+      ></label>
+      <img id="inviteQr" alt="QR code to join the movie room" />
+      <label>Room link <input id="inviteLink" readonly /></label>
+      <p>Room code <strong id="inviteCode"></strong></p>
+      <button id="copyInvite">Copy link</button>
+      <span id="inviteStatus" role="status"></span>
+      <form method="dialog"><button>Done</button></form>
+    </dialog>
     <script src="/vendor/NoSleep.min.js"></script>
     <script type="module" src="/app.mjs"></script>
   </body>
