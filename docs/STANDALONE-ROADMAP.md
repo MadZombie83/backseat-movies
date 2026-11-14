@@ -24,6 +24,8 @@ The Android host preview can serve a selected local movie and run one room in th
 
 Use one authoritative timeline for play, pause, resume, stop, and seek. Preserve per-screen timing, subtitle, and volume preferences. A real buffer or playback disconnect can pause the group without destroying the room. Rejoining follows the current timeline. The parent can now remove a disconnected viewer. The parent can allow viewers to pause the room. The permission starts disabled. Controller-only playback remains planned. The movie overlay exposes a millisecond playhead counter and parent play, pause, and 10-second skips. Measure real audio and video output on hardware. A 5 ms calibration step and a 5 ms synchronization target are distinct from measured alignment.
 
+The [Samsung Tizen viewer](TIZEN.md) uses the same room and playback protocol. Chromium verified the launcher and playback path. Signed installation, remote input, and decoding still need a Samsung TV test.
+
 ## Hardware acceptance
 
 | Scenario | Evidence required |

@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.12 | Git tag v1.0.12-preview
+Backseat Movies — Preview v1.0.13 | Git tag v1.0.13-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.12-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.13-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.12-source.zip
-    cd Backseat-Movies-1.0.12-preview
+    unzip Backseat-Movies-Preview-v1.0.13-source.zip
+    cd Backseat-Movies-1.0.13-preview
 
 For future versions, use the folder containing Build-Backseat-Movies.sh.
 The builder reads the version from the source and names the packages.
@@ -26,7 +26,7 @@ Platform 35, and Android SDK Build-Tools 35.0.0.
 
     bash Build-Backseat-Movies.sh all
 
-Or open the menu and choose 4 for All:
+Or open the menu and choose 4 for Windows, Linux, and Android:
 
     bash Build-Backseat-Movies.sh
 
@@ -36,6 +36,9 @@ To build one target, replace all with windows, linux, or android:
     bash Build-Backseat-Movies.sh linux
     bash Build-Backseat-Movies.sh android
 
+The Samsung TV developer preview uses a separate signing profile.
+See docs/TIZEN.md, then run bash Build-Backseat-Movies.sh tizen.
+
 The first build may need internet access to download dependencies.
 The build commands run locally. The Windows installer compiles using
 native Linux tools, with no Wine or GitHub sign-in required.
@@ -43,16 +46,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.12-preview/. Each run gets its own build folder.
+releases/v1.0.13-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.12-preview/
-    find releases/v1.0.12-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.13-preview/
+    find releases/v1.0.13-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.12-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.12-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.12-preview-Android.apk
+    Backseat-Movies-1.0.13-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.13-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.13-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 

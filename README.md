@@ -4,15 +4,15 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.12
+## Backseat Movies — Preview v1.0.13
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.12-source.zip)** and extract it. From that folder, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.13-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-After starting a room on desktop or Android, choose **Invite screens** to show a QR, room link, and six-digit code. Installed apps can also **Find hosts** on local Wi-Fi. Manual IP address and port entry remain available. Browser viewers can open the room link and prepare normally.
+This source preview includes a **Samsung Tizen TV viewer**, targeting Tizen 6.5 or newer. On the TV, enter the host's IP address, port, and room code. The TV uses the same synchronized player as the other screens. Developer installation requires a Samsung TV certificate profile. Joining, playback, pause, seek, and exit passed in Chromium. Physical TV testing is pending. [Tizen build and setup](docs/TIZEN.md)
 
-Android offers **Start Wi-Fi Direct** when there is no router. The Wi-Fi QR joins the network. A separate room QR opens the movie room. The app shows one code at a time. Test Wi-Fi Direct on target hardware before relying on it.
+On desktop and Android, **Invite screens** shows the room QR, link, and six-digit code. **Find hosts** discovers active hosts on local Wi-Fi. Manual IP entry and browser room links remain available.
 
-Viewers can tap **Leave room**. The host can tap **Stop hosting** to send viewers back to the join screen. Brief network drops can reconnect.
+The previous packaged installers remain available under [Preview v1.0.12](https://github.com/MadZombie83/backseat-movies/releases/tag/v1.0.12-preview). Build the v1.0.13 host and TV viewer from the source ZIP to try the TV room flow.
 
 The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the current preview.
 
