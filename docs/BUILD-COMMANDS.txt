@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.10 | Git tag v1.0.10-preview
+Backseat Movies — Preview v1.0.11 | Git tag v1.0.11-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.10-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.11-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.10-source.zip
-    cd Backseat-Movies-1.0.10-preview
+    unzip Backseat-Movies-Preview-v1.0.11-source.zip
+    cd Backseat-Movies-1.0.11-preview
 
 For future versions, use the folder containing Build-Backseat-Movies.sh.
 The builder reads the version from the source and names the packages.
@@ -43,16 +43,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.10-preview/. Each run gets its own build folder.
+releases/v1.0.11-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.10-preview/
-    find releases/v1.0.10-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.11-preview/
+    find releases/v1.0.11-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.10-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.10-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.10-preview-Android.apk
+    Backseat-Movies-1.0.11-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.11-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.11-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -131,7 +131,22 @@ downloaded list. Stop access to the Plex server, keep your devices on
 the same Wi-Fi, and verify the viewers can still join, play, and seek.
 See docs/PLEX.md for setup and device acceptance.
 
-6. IF A CHECK OR BUILD FAILS
+6. TEST A BROWSER VIEWER ON AN ANDROID HOST
+
+On the Galaxy, select Host local movie. On the other phone, join the
+same Wi-Fi or the Galaxy hotspot and open the Room QR link in Chrome.
+For manual joining, open the full http:// address and port from
+Connections, then enter the room code. Prepare both screens and start
+playback on the host. Repeat in Silk on a Fire HD 10 when available.
+Test pause, seek, reconnect, and a 20-minute run. Listen for echo
+before and after adjusting the screen timing.
+
+A plain HTTP room link can play over Wi-Fi. PWA offline caching on
+another device needs trusted HTTPS. The host must stay reachable
+throughout playback. If the page fails to open, check the host address,
+Wi-Fi, and whether the hotspot allows devices to reach the host.
+
+7. IF A CHECK OR BUILD FAILS
 
 If the Windows check cannot find makensis on a different laptop, run:
 
