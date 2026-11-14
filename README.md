@@ -4,13 +4,13 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.7
+## Backseat Movies — Preview v1.0.8
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.7-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.8-source.zip)** and extract it. In the extracted folder on Linux, run `bash Build-Backseat-Movies.sh all --check`, then `bash Build-Backseat-Movies.sh all`. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-The new **Start a movie** panel puts the room, movie, and screen readiness beside one Start Movie button. On desktop, click **Host a movie** and choose a local file. On Android, tap **Host local movie**. The app opens a room and shares the file. Viewers join by code or room link, and each screen taps **Prepare this screen** once to authorize sound. The parent starts the movie when everyone is ready. **Let viewers pause** is under **Playback options**.
+Windows, Linux, Android, and Fire OS now have an optional **Plex** source. On the host, connect to your Plex Media Server and download an authorized personal movie. Host the completed file from the saved list. Viewers join the usual way and can play while Plex is unavailable. [Plex setup and offline test](docs/PLEX.md)
 
-Room and playback checks passed in Electron and Chrome, and the Android app compiled. Testing the new flow on the Galaxy and Fire tablets is still pending. Offline room discovery follows device validation.
+Mock-server checks passed on the desktop and Android clients. The live Plex server and Fire HD 10 test is pending.
 
 The commands below describe the original browser prototype in this repository. Use the versioned ZIP to build this preview.
 

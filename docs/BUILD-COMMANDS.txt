@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.7 | Git tag v1.0.7-preview
+Backseat Movies — Preview v1.0.8 | Git tag v1.0.8-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.7-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.8-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.7-source.zip
-    cd Backseat-Movies-1.0.7-preview
+    unzip Backseat-Movies-Preview-v1.0.8-source.zip
+    cd Backseat-Movies-1.0.8-preview
 
 For future versions, use the folder containing Build-Backseat-Movies.sh.
 The builder reads the version from the source and names the packages.
@@ -43,16 +43,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.7-preview/. Each run gets its own build folder.
+releases/v1.0.8-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.7-preview/
-    find releases/v1.0.7-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.8-preview/
+    find releases/v1.0.8-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.7-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.7-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.7-preview-Android.apk
+    Backseat-Movies-1.0.8-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.8-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.8-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -67,14 +67,14 @@ Turn off cellular data and keep the host app visible.
 
 1. On the Galaxy, tap Host local movie and select the MP4. The app
    opens the player and creates a room. Leave the phone app visible.
-2. Use Show room QR to share the link. For manual pairing, open
-   Connection settings on the host to see its address. On each Fire,
+2. Use Room QR to share the link. For manual pairing, open
+   Connections on the host to see its address. On each Fire,
    paste the link or address and tap Join another host. With a plain
    address, enter the six-digit code from the parent’s Room row.
 3. In Start a movie, tap Prepare this screen on all three devices.
    Confirm Devices shows 3 of 3 ready. Tap Start Movie on the parent.
 4. Check pause, seek, and rejoin. Repeat with one Fire hosting on the
-   Galaxy hotspot. Use Connection settings > Stop hosting to end.
+   Galaxy hotspot. Use Connections > Stop hosting to end.
 
 On desktop, click Host a movie and select a local MP4. The file is
 streamed by the room host and viewers skip local file selection.
@@ -87,17 +87,17 @@ address and then the room code. Use Backseat Movies > Return to this
 computer to switch back to the laptop's own host.
 
 Test offline Wi-Fi separately. Turn off the system hotspot, open
-Connection settings on the host, and tap Start offline Wi-Fi. Grant
+Connections on the host, and tap Start offline Wi-Fi. Grant
 the requested permission. Join the displayed network in each viewer's
 Wi-Fi settings. Then host a local movie and start a parent session.
 
-Tap Show room QR on the host after the room opens. Scan it with a
+Tap Room QR on the host after the room opens. Scan it with a
 viewer camera that opens links, or copy the link into Connect to host
 on Android or Join another host on desktop. The link includes the
 room code. The address and six-digit code still work separately.
 
 Rotate a connected Fire into landscape and confirm the connection panel
-is collapsed. Use Connection settings to bring it back. Set a
+is collapsed. Use Connections to bring it back. Set a
 timing adjustment on one viewer, then stop and restart the room so the
 host port changes. Rejoin and confirm the same device retains the
 number. Compare sound separately. The drift display shows the
@@ -117,7 +117,15 @@ This preview uses the existing WebView player and address/code pairing.
 Report the device, network, and the step that failed if you hit a problem.
 Test the packages before distributing.
 
-5. IF A CHECK OR BUILD FAILS
+5. TEST PLEX DOWNLOADS
+
+Open Plex on the host. Enter the server address and access token.
+Choose an authorized personal movie and download it. Host it from the
+downloaded list. Stop access to the Plex server, keep your devices on
+the same Wi-Fi, and verify the viewers can still join, play, and seek.
+See docs/PLEX.md for setup and device acceptance.
+
+6. IF A CHECK OR BUILD FAILS
 
 If the Windows check cannot find makensis on a different laptop, run:
 
