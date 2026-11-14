@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Version 0.1.2-preview.5
+Backseat Movies — Preview v1.0.6 | Git tag v1.0.6-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-0.1.2-preview.5-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.6-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-0.1.2-preview.5-source.zip
-    cd Backseat-Movies-0.1.2-preview.5
+    unzip Backseat-Movies-Preview-v1.0.6-source.zip
+    cd Backseat-Movies-1.0.6-preview
 
 For future versions, use the folder containing Build-Backseat-Movies.sh.
 The builder reads the version from the source and names the packages.
@@ -19,8 +19,8 @@ The builder reads the version from the source and names the packages.
     bash Build-Backseat-Movies.sh all --check
 
 This checks prerequisites without building. The Windows target uses
-Linux makensis. The Android target uses JDK 17 and Android SDK
-Platform 35 with Build-Tools 35.0.0.
+Linux makensis. The Android target needs JDK 17, Android SDK
+Platform 35, and Android SDK Build-Tools 35.0.0.
 
 3. BUILD THE PACKAGES
 
@@ -43,16 +43,16 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v0.1.2-preview.5/. Each run gets its own build folder.
+releases/v1.0.6-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v0.1.2-preview.5/
-    find releases/v0.1.2-preview.5 -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.6-preview/
+    find releases/v1.0.6-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-0.1.2-preview.5-Windows-x64-Setup.exe
-    Backseat-Movies-0.1.2-preview.5-Linux-x86_64.AppImage
-    Backseat-Movies-0.1.2-preview.5-Android.apk
+    Backseat-Movies-1.0.6-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.6-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.6-preview-Android.apk
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -96,6 +96,16 @@ host port changes. Rejoin and confirm the same device retains the
 number. Compare sound separately. The drift display shows the
 remaining playhead error after applying the adjustment.
 
+The movie counter shows HH:MM:SS.mmm. On the parent screen, use Play
+or Pause and the 10-second rewind/forward buttons over the movie.
+The overlay hides after three seconds of playback. Tap the picture,
+move the mouse, or focus the player to show it again. The parent can
+remove a disconnected viewer from the screen list before resuming.
+Under Watch together, the parent can enable Let viewers pause. The
+setting is off when a room starts. When enabled, tap Pause on a
+viewer and verify every screen pauses. Resume on the parent, turn off
+the setting, and confirm the viewer no longer has a Pause button.
+
 This preview uses the existing WebView player and address/code pairing.
 Report the device, network, and the step that failed if you hit a problem.
 Test the packages before distributing.
@@ -108,7 +118,8 @@ If the Windows check cannot find makensis on a different laptop, run:
     sudo apt install nsis
     bash Build-Backseat-Movies.sh all --check
 
-If the Android check fails, set JAVA_HOME to JDK 17 and ANDROID_HOME
-to an Android SDK with Platform 35 and Build-Tools 35.0.0.
+If the Android check fails, use Android Studio's SDK Manager to install
+Android SDK Platform 35 and Build-Tools 35.0.0 and accept the licenses.
+Set JAVA_HOME to the JDK 17 directory and ANDROID_HOME to the SDK directory.
 
 For a build failure, share the failing target and the last error lines.
