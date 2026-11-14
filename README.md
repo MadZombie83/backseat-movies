@@ -14,7 +14,7 @@ On Windows or Linux, open **Help → Backseat Movies Help**, or press **F1**. On
 
 ## Download from Plex
 
-On Windows, Linux, Android, and Fire OS, use **Plex** to download an authorized movie from a personal Plex Media Server library. Host the completed file from the saved list. Viewers join with the normal room code or link and can watch while the Plex server is unavailable. [Plex setup and offline test](docs/PLEX.md)
+On Windows, Linux, Android, and Fire OS, open **Plex**, sign in through your browser, and stream or download an authorized movie from a personal Plex Media Server library. Host the completed file from the saved list. Viewers join with the normal room code or link and can watch while the Plex server is unavailable. [Plex setup and offline test](docs/PLEX.md)
 
 ## Run
 
@@ -30,13 +30,12 @@ Open http://localhost:8787. For tablets, listen on the local network:
 
 ```sh
 # Linux/macOS
-HOST=0.0.0.0 npm start
+npm start -- --lan
 ```
 
 ```powershell
 # Windows PowerShell
-$env:HOST="0.0.0.0"
-npm start
+npm start -- --lan
 ```
 
 On each tablet open `http://COMPUTER_LAN_IP:8787` in its browser. Allow the companion through the computer's firewall on your private local network. Keep the computer running and connected to the same Wi-Fi/hotspot. Don't use localhost on a tablet: that points at the tablet itself. No public port forwarding is needed. Setup/dependency installation needs internet once; runtime has no external requests.

@@ -26,8 +26,9 @@ final class PlexClient {
 
     private final URI server;
     private final String token;
+    private final String clientId;
 
-    PlexClient(String address, String token) throws IOException {
+    PlexClient(String address, String token, String clientId) throws IOException {
         try {
             server = URI.create(address);
         } catch (IllegalArgumentException invalid) {
@@ -47,6 +48,7 @@ final class PlexClient {
         }
         if (!token.matches("[!-~]{1,8192}")) throw new IOException("Enter your Plex access token.");
         this.token = token;
+        this.clientId = clientId;
     }
 
     private static boolean local(String host) {
@@ -73,16 +75,18 @@ final class PlexClient {
         }
     }
 
-    private HttpURLConnection request(String path, int offset, Transfer transfer) throws IOException {
+    private HttpURLConnection request(String path, int offset, Transfer transfer, String range) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
         boolean download = transfer != null;
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(download ? 30000 : 15000);
-        connection.setRequestProperty("Accept", download ? "application/octet-stream" : "application/json");
+        connection.setRequestProperty("Accept", download || range != null ? "application/octet-stream" : "application/json");
         connection.setRequestProperty("Accept-Encoding", "identity");
         connection.setRequestProperty("X-Plex-Token", token);
+        connection.setRequestProperty("X-Plex-Client-Identifier", clientId);
         connection.setRequestProperty("X-Plex-Product", "Backseat Movies");
+        if (range != null) connection.setRequestProperty("Range", range);
         if (offset >= 0) {
             connection.setRequestProperty("X-Plex-Container-Start", Integer.toString(offset));
             connection.setRequestProperty("X-Plex-Container-Size", Integer.toString(PAGE_SIZE));
@@ -92,7 +96,7 @@ final class PlexClient {
                 transfer.check();
             }
             int status = connection.getResponseCode();
-            if (status == 200) return connection;
+            if (status == (range == null ? 200 : 206)) return connection;
             if (status == 401 || status == 403) {
                 throw new IOException(download
                         ? "Plex denied the download. Check your account’s download permission."
@@ -106,7 +110,7 @@ final class PlexClient {
     }
 
     private JSONObject container(String path, int offset) throws Exception {
-        HttpURLConnection connection = request(path, offset, null);
+        HttpURLConnection connection = request(path, offset, null, null);
         try (InputStream input = connection.getInputStream()) {
             ByteArrayOutputStream data = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
@@ -158,8 +162,9 @@ final class PlexClient {
         return new Page(movies, more ? next : -1);
     }
 
-    File download(Item item, File directory, Transfer transfer, BiConsumer<Long, Long> progress) throws Exception {
-        transfer.check();
+    private record Part(String key, String format, long size) {}
+
+    private Part selectMovie(Item item) throws Exception {
         JSONArray movies = entries(container("/library/metadata/" + item.id(), -1), "Metadata");
         JSONObject movie = movies.optJSONObject(0);
         if (movie == null || !"movie".equals(movie.optString("type")) || !item.id().equals(movie.optString("ratingKey"))) {
@@ -183,17 +188,55 @@ final class PlexClient {
             }
             if (preferred) break;
         }
-        if (chosen == null) throw new IOException("This movie has no supported single-file version to download.");
+        if (chosen == null) throw new IOException("This movie has no supported single-file version.");
         long size = chosen.optLong("size");
         if (size <= 0) throw new IOException("Plex did not provide the movie size.");
+        return new Part(chosen.getString("key"), format, size);
+    }
+
+    MovieSource streamMovie(Item item) throws Exception {
+        Part part = selectMovie(item);
+        try (InputStream probe = openRange(part, 0, 1)) {
+            if (probe.read() == -1) throw new IOException("Plex returned an empty movie range.");
+        }
+        return new PlexMovie(item.title(), part.size(), switch (part.format()) {
+            case "mp4", "m4v" -> "video/mp4";
+            case "webm" -> "video/webm";
+            case "mov" -> "video/quicktime";
+            default -> "video/x-matroska";
+        }, (start, length) -> openRange(part, start, length));
+    }
+
+    private InputStream openRange(Part part, long start, long length) throws IOException {
+        long end = start + length - 1;
+        HttpURLConnection connection = request(part.key(), -1, null, "bytes=" + start + "-" + end);
+        try {
+            if (!("bytes " + start + "-" + end + "/" + part.size()).equals(connection.getHeaderField("Content-Range"))) {
+                throw new IOException("Plex did not return the requested movie range.");
+            }
+            return new java.io.FilterInputStream(connection.getInputStream()) {
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally { connection.disconnect(); }
+                }
+            };
+        } catch (IOException error) {
+            connection.disconnect();
+            throw error;
+        }
+    }
+
+    File download(Item item, File directory, Transfer transfer, BiConsumer<Long, Long> progress) throws Exception {
+        transfer.check();
+        Part part = selectMovie(item);
+        long size = part.size();
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Could not open download storage.");
         if (size > directory.getUsableSpace()) throw new IOException("There is not enough storage for this movie.");
         String title = item.title().replaceAll("[^\\w .()-]", "_").trim();
         if (title.isEmpty()) title = "Plex movie";
         title = title.substring(0, Math.min(title.length(), 100));
-        File target = new File(directory, title + " - " + UUID.randomUUID() + "." + format);
+        File target = new File(directory, title + " - " + UUID.randomUUID() + "." + part.format());
         File temporary = new File(directory, target.getName() + ".partial");
-        HttpURLConnection connection = request(chosen.getString("key") + "?download=1", -1, transfer);
+        HttpURLConnection connection = request(part.key() + "?download=1", -1, transfer, null);
         try {
             long length = connection.getContentLengthLong();
             String mime = connection.getContentType();

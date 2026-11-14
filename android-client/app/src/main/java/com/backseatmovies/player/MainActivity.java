@@ -184,7 +184,7 @@ public final class MainActivity extends Activity {
                     String message = file.equals(hostedDownload) ? "Stop hosting before removing this movie."
                             : file.delete() ? "Download removed." : "Could not remove this download.";
                     Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-                });
+                }, source -> startHosting(() -> source, null));
         plexButton.setOnClickListener(view -> plexPicker.show());
 
         Button help = new Button(this);

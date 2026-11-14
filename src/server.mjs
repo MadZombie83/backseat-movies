@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import http from "node:http";
 import https from "node:https";
 import { readFileSync } from "node:fs";
@@ -79,7 +80,7 @@ export function createApp({
     if (
       req.headers.origin &&
       req.headers.origin !==
-        `${process.env.TLS_CERT ? "https" : "http"}://${req.headers.host}`
+        `${process.env.TLS_CERT && process.env.TLS_KEY ? "https" : "http"}://${req.headers.host}`
     ) {
       ws.close(1008, "Origin denied");
       return;
@@ -120,14 +121,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createApp({
     sharedMoviePath: process.env.BACKSEAT_SHARED_MOVIE,
   });
-  server.listen(
-    Number(process.env.PORT || 8787),
-    process.env.HOST || "127.0.0.1",
-    () =>
+  const host =
+    process.env.HOST ||
+    (process.argv.includes("--lan") ? "0.0.0.0" : "127.0.0.1");
+  server.listen(Number(process.env.PORT || 8787), host, () => {
+    const port = server.address().port;
+    const scheme =
+      process.env.TLS_CERT && process.env.TLS_KEY ? "https" : "http";
+    if (host === "127.0.0.1") {
+      console.log(`Backseat Movies: ${scheme}://127.0.0.1:${port}`);
       console.log(
-        "Backseat Movies: port " +
-          (process.env.PORT || 8787) +
-          " (set HOST=0.0.0.0 for tablets)",
-      ),
-  );
+        "For other devices on your private Wi-Fi, restart with npm start -- --lan.",
+      );
+      return;
+    }
+    const addresses =
+      host === "0.0.0.0"
+        ? Object.values(networkInterfaces())
+            .flat()
+            .filter((ip) => !ip.internal && ip.family === "IPv4")
+            .map((ip) => ip.address)
+        : [host];
+    console.log(
+      "Open one of these addresses on another device on the same Wi-Fi:",
+    );
+    for (const address of addresses)
+      console.log(`  ${scheme}://${address}:${port}`);
+    if (!addresses.length)
+      console.log(
+        "No network IPv4 address found. Connect to Wi-Fi and restart.",
+      );
+  });
 }

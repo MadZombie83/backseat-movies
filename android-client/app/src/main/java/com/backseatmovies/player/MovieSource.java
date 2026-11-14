@@ -7,5 +7,5 @@ interface MovieSource {
     String name();
     long size();
     String mimeType();
-    FileInputStream open() throws IOException;
+    default FileInputStream open() throws IOException { throw new IOException("Source is not a local file."); }
 }

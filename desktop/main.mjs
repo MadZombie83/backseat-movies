@@ -1,11 +1,12 @@
-import { createPlexClient, plexDownloads } from "./plex.mjs";
+import { createPlexAuth, plexClientId } from "./plex-auth.mjs";
+import { plexDownloads } from "./plex.mjs";
 import { rm } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { openSharedMovie } from "./src/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { normalizeDelay } from "./public/sync.mjs";
 import { join as joinPath } from "node:path";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from "electron";
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
 import { parseHostInvite } from "./host-address.mjs";
@@ -181,6 +182,8 @@ ipcMain.handle("backseat:open-plex", (event) => {
   panel.webContents.on("will-navigate", (navigation) => navigation.preventDefault());
   let client;
   let transfer;
+  let signIn;
+  let plexServers = [];
   const folder = joinPath(app.getPath("userData"), "plex-downloads");
   const handler = async (request, action, data = {}) => {
     if (request.sender !== panel.webContents || request.senderFrame !== panel.webContents.mainFrame)
@@ -188,12 +191,41 @@ ipcMain.handle("backseat:open-plex", (event) => {
     if (action === "cancel") return transfer?.abort();
     if (transfer) throw new Error("Wait for the current download.");
     if (action === "saved") return plexDownloads(folder);
-    if (action === "connect") {
+    if (action === "cancel-sign-in") return signIn?.abort();
+    if (action === "sign-in") {
+      if (signIn) throw new Error("Plex sign-in is already in progress.");
       client = undefined;
-      const connection = createPlexClient(data.address, data.token);
-      const libraries = await connection.libraries();
-      client = connection;
-      return libraries;
+      plexServers = [];
+      const controller = new AbortController();
+      signIn = controller;
+      try {
+        const clientId = plexClientId(joinPath(app.getPath("userData"), "plex-client-id"), readFileSync, writeFileSync);
+        plexServers = await createPlexAuth(clientId)((url) => shell.openExternal(url), controller.signal);
+        return plexServers.map(({ title }, index) => ({ id: String(index), title }));
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error("Plex sign-in cancelled.");
+        if (error instanceof TypeError || error.name === "TimeoutError" || error.code)
+          throw new Error("Could not complete Plex sign-in. Check internet access and try again.");
+        throw error;
+      } finally {
+        signIn = undefined;
+      }
+    }
+    if (action === "select-server") {
+      client = undefined;
+      const server = plexServers[data.server];
+      if (!server?.clients) throw new Error("Choose a Plex server.");
+      let failure;
+      for (const connection of server.clients) {
+        try {
+          const libraries = await connection.libraries();
+          client = connection;
+          return libraries;
+        } catch (error) {
+          failure = error;
+        }
+      }
+      throw failure;
     }
     if (action === "host" || action === "remove") {
       const movie = (await plexDownloads(folder)).find((entry) => entry.id === data.movie);
@@ -221,6 +253,19 @@ ipcMain.handle("backseat:open-plex", (event) => {
     }
     if (!client) throw new Error("Connect to Plex first.");
     if (action === "movies") return client.movies(data.library, data.offset);
+    if (action === "stream") {
+      const controller = new AbortController();
+      transfer = controller;
+      try {
+        const movie = await client.streamMovie(data.movie, controller.signal);
+        controller.signal.throwIfAborted();
+        await hostMovie(movie);
+        if (!panel.isDestroyed()) panel.close();
+      } finally {
+        transfer = undefined;
+      }
+      return;
+    }
     if (action === "download") {
       const controller = new AbortController();
       transfer = controller;
@@ -241,6 +286,7 @@ ipcMain.handle("backseat:open-plex", (event) => {
   };
   ipcMain.handle("backseat:plex", handler);
   panel.on("closed", () => {
+    signIn?.abort();
     transfer?.abort();
     ipcMain.removeHandler("backseat:plex");
     plexWindow = undefined;

@@ -12,7 +12,12 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const format = (media) => String(media.container).toLowerCase();
 const supported = /^(mp4|m4v|mkv|mov|webm)$/;
 
-export function createPlexClient(address, token, fetchRequest = fetch) {
+export function createPlexClient(
+  address,
+  token,
+  fetchRequest = fetch,
+  clientId,
+) {
   let server;
   try {
     server = new URL(address);
@@ -43,7 +48,10 @@ export function createPlexClient(address, token, fetchRequest = fetch) {
   if (typeof token !== "string" || !/^[\x21-\x7e]{1,8192}$/.test(token))
     throw new Error("Enter your Plex access token.");
 
-  async function request(path, { signal, paging, download = false } = {}) {
+  async function request(
+    path,
+    { signal, paging, headers, status = 200, download = false } = {},
+  ) {
     const response = await fetchRequest(new URL(path, server.origin), {
       redirect: "error",
       signal,
@@ -52,7 +60,9 @@ export function createPlexClient(address, token, fetchRequest = fetch) {
         "Accept-Encoding": "identity",
         "X-Plex-Token": token,
         "X-Plex-Product": "Backseat Movies",
+        ...(clientId && { "X-Plex-Client-Identifier": clientId }),
         ...paging,
+        ...headers,
       },
     }).catch((error) => {
       if (signal?.aborted) throw error;
@@ -60,7 +70,7 @@ export function createPlexClient(address, token, fetchRequest = fetch) {
         "Could not reach Plex. Check the server address and connection.",
       );
     });
-    if (response.status === 200) return response;
+    if (response.status === status) return response;
     await response.body?.cancel().catch(() => {});
     if (response.status === 401 || response.status === 403)
       throw new Error(
@@ -81,6 +91,37 @@ export function createPlexClient(address, token, fetchRequest = fetch) {
     if (!data?.MediaContainer)
       throw new Error("This address did not return a Plex library response.");
     return data.MediaContainer;
+  }
+  async function selectMovie(movieId, signal) {
+    if (!id(movieId)) throw new Error("Choose a Plex movie.");
+    const data = await container(
+      `/library/metadata/${movieId}`,
+      undefined,
+      signal,
+    );
+    const movie = list(data.Metadata).find(
+      (entry) => entry.type === "movie" && String(entry.ratingKey) === movieId,
+    );
+    const candidates = list(movie?.Media).filter(
+      (media) =>
+        supported.test(format(media)) &&
+        media.Part?.length === 1 &&
+        /^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(media.Part[0]?.key),
+    );
+    const media =
+      candidates.find(
+        (entry) =>
+          format(entry) === "mp4" &&
+          entry.videoCodec === "h264" &&
+          entry.audioCodec === "aac",
+      ) ?? candidates[0];
+    if (!media)
+      throw new Error("This movie has no supported single-file version.");
+    const part = media.Part[0];
+    const expected = Number(part.size);
+    if (!Number.isSafeInteger(expected) || expected <= 0)
+      throw new Error("Plex did not provide the movie size.");
+    return { part, media, expected, movie };
   }
   return {
     async libraries() {
@@ -115,38 +156,48 @@ export function createPlexClient(address, token, fetchRequest = fetch) {
             : null,
       };
     },
-    async download(movieId, folder, signal, progress) {
-      if (!id(movieId)) throw new Error("Choose a Plex movie.");
-      const data = await container(
-        `/library/metadata/${movieId}`,
-        undefined,
+    async streamMovie(movieId, signal) {
+      const { part, media, expected, movie } = await selectMovie(
+        movieId,
         signal,
       );
-      const movie = list(data.Metadata).find(
-        (entry) =>
-          entry.type === "movie" && String(entry.ratingKey) === movieId,
+      const contentType = {
+        mp4: "video/mp4",
+        m4v: "video/mp4",
+        mkv: "video/x-matroska",
+        mov: "video/quicktime",
+        webm: "video/webm",
+      }[format(media)];
+      const openRange = async (start, end, signal) => {
+        const response = await request(part.key, {
+          signal,
+          headers: { Range: `bytes=${start}-${end}`, Accept: contentType },
+          status: 206,
+        });
+        if (
+          !response.body ||
+          response.headers.get("content-range") !==
+            `bytes ${start}-${end}/${expected}`
+        ) {
+          await response.body?.cancel();
+          throw new Error("Plex did not return the requested movie range.");
+        }
+        return response.body;
+      };
+      const probe = await openRange(0, 0, AbortSignal.timeout(15000));
+      await probe.cancel();
+      return {
+        name: String(movie.title),
+        size: expected,
+        contentType,
+        openRange,
+      };
+    },
+    async download(movieId, folder, signal, progress) {
+      const { part, media, expected, movie } = await selectMovie(
+        movieId,
+        signal,
       );
-      const candidates = list(movie?.Media).filter(
-        (media) =>
-          supported.test(format(media)) &&
-          media.Part?.length === 1 &&
-          /^\/library\/parts\/\d+\/\d+\/[^/?#\\]+$/.test(media.Part[0]?.key),
-      );
-      const media =
-        candidates.find(
-          (entry) =>
-            format(entry) === "mp4" &&
-            entry.videoCodec === "h264" &&
-            entry.audioCodec === "aac",
-        ) ?? candidates[0];
-      if (!media)
-        throw new Error(
-          "This movie has no supported single-file version to download.",
-        );
-      const part = media.Part[0];
-      const expected = Number(part.size);
-      if (!Number.isSafeInteger(expected) || expected <= 0)
-        throw new Error("Plex did not provide the movie size.");
       await mkdir(folder, { recursive: true });
       const space = await statfs(folder);
       if (expected > space.bavail * space.bsize)

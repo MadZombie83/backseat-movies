@@ -25,21 +25,12 @@
       </section>
       <section>
         <h2>Download from Plex</h2>
-        <form id="connect">
-          <label
-            >Server address
-            <input
-              id="server"
-              type="url"
-              placeholder="http://192.168.1.20:32400"
-              required
-          /></label>
-          <label
-            >Access token
-            <input id="token" type="password" autocomplete="off" required
-          /></label>
-          <button>Connect to Plex</button>
-        </form>
+        <button id="signIn">Sign in with Plex</button>
+        <button id="cancelSignIn" hidden>Cancel sign-in</button>
+        <label id="serverPicker" hidden
+          >Plex server
+          <select id="servers"></select
+        ></label>
         <div id="library" hidden>
           <label
             >Movie library
@@ -51,6 +42,7 @@
           ></label>
           <button id="previous" disabled>Previous page</button>
           <button id="next" disabled>Next page</button>
+          <button id="stream" disabled>Stream movie</button>
           <button id="download" disabled>Download movie</button>
         </div>
         <progress id="progress" max="1" hidden></progress>

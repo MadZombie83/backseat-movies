@@ -86,21 +86,20 @@
         </p>
       </section>
       <section id="plex">
-        <h2>Download from Plex</h2>
+        <h2>Stream or download from Plex</h2>
         <ol>
           <li>
             Open <strong>Plex</strong> beside Movie on desktop or in the Android
             toolbar. On Android, choose <strong>Download from Plex</strong>.
           </li>
           <li>
-            Enter your Plex Media Server address and access token in the host
-            app. Use the server’s HTTPS address when available. Plex has a
-            support article titled
-            <cite>Finding an authentication token / X-Plex-Token</cite>.
+            Choose <strong>Sign in with Plex</strong> and approve access on
+            Plex’s website. Return to Backseat Movies and choose your Plex Media
+            Server.
           </li>
           <li>
             Choose a personal movie library and download a movie your Plex
-            account is allowed to download. Start with a single-file MP4.
+            account is allowed to download it. Start with a single-file MP4.
           </li>
           <li>
             After the file finishes downloading, select it from the saved list
@@ -118,11 +117,19 @@
         <dl>
           <dt>Unable to reach the host</dt>
           <dd>
-            Check that the host app is open, the address includes the port, and
-            both devices can reach each other over the same network. Use the
-            host’s Wi-Fi address on viewers. If a hotspot isolates devices, try
-            a different network. On a desktop host, check the firewall for the
-            private network.
+            Open the room link or enter the full host address beginning with
+            http://. Use the address and port shown on the host. Check that the
+            host app is open, the address includes the port, and both devices
+            can reach each other over the same network. Use the host’s Wi-Fi
+            address on viewers. If a hotspot isolates devices, try a different
+            network. On a desktop host, check the firewall for the private
+            network.
+          </dd>
+          <dt>Browser host is running on a laptop</dt>
+          <dd>
+            From the source folder, run <code>npm start -- --lan</code> and use
+            the Wi-Fi address printed in the terminal. Plain HTTP can join a
+            room. Trusted HTTPS enables browser offline caching on the phone.
           </dd>
           <dt>Start Movie is disabled</dt>
           <dd>

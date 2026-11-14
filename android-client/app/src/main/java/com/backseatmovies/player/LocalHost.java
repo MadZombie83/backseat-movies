@@ -40,6 +40,8 @@ final class LocalHost implements AutoCloseable {
 
     private final NioEventLoopGroup loop = new NioEventLoopGroup(1);
     private final ChannelGroup clients = new DefaultChannelGroup(loop.next(), true);
+    private final java.util.concurrent.ExecutorService streamWorker = new java.util.concurrent.ThreadPoolExecutor(
+            8, 8, 0, TimeUnit.SECONDS, new java.util.concurrent.ArrayBlockingQueue<>(24));
     private final MovieSource movie;
     private final Map<String, Asset> assets;
     private final LocalRoom room;
@@ -79,7 +81,7 @@ final class LocalHost implements AutoCloseable {
 
     @Override public void close() {
         if (listener != null) listener.close();
-        clients.close();
+        clients.close().addListener(future -> streamWorker.shutdown());
         loop.shutdownGracefully(0, 2, TimeUnit.SECONDS);
     }
 
@@ -224,6 +226,12 @@ final class LocalHost implements AutoCloseable {
                 "bytes " + range.start + "-" + (range.start + range.length - 1) + "/" + movie.size());
         if (head) {
             context.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+            return;
+        }
+        if (movie instanceof PlexMovie remote) {
+            context.write(response);
+            context.writeAndFlush(new HttpChunkedInput(new RemoteMovieChunks(context, remote, range, streamWorker)))
+                    .addListener(ChannelFutureListener.CLOSE);
             return;
         }
         try {

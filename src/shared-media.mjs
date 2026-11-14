@@ -1,3 +1,5 @@
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   closeSync,
   constants,
@@ -85,6 +87,21 @@ export function serveSharedMovie(req, res, movie) {
     res.end();
     return;
   }
+  const { start, end, status } = selected;
+  const headers = {
+    ...common,
+    "Content-Length": String(end - start + 1),
+  };
+  if (status === 206)
+    headers["Content-Range"] = `bytes ${start}-${end}/${movie.size}`;
+  if (movie.openRange) {
+    if (req.method === "HEAD") {
+      res.writeHead(status, headers).end();
+      return;
+    }
+    void proxyRange(res, movie, selected, headers);
+    return;
+  }
   // Validate the opened file so a replacement between lookup and open cannot
   // serve bytes from a different movie under the same stream URL.
   let fd;
@@ -110,13 +127,6 @@ export function serveSharedMovie(req, res, movie) {
     res.end("Shared movie changed. Restart the host to select it again.");
     return;
   }
-  const { start, end, status } = selected;
-  const headers = {
-    ...common,
-    "Content-Length": String(end - start + 1),
-  };
-  if (status === 206)
-    headers["Content-Range"] = `bytes ${start}-${end}/${movie.size}`;
   res.writeHead(status, headers);
   if (req.method === "HEAD") {
     closeSync(fd);
@@ -127,4 +137,50 @@ export function serveSharedMovie(req, res, movie) {
   stream.on("error", () => res.destroy());
   res.on("close", () => stream.destroy());
   stream.pipe(res);
+}
+
+async function proxyRange(res, movie, { start, end, status }, headers) {
+  const cancelled = new AbortController();
+  res.once("close", () => cancelled.abort());
+  let remaining = end - start + 1;
+  let timer;
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => cancelled.abort(), 30000);
+  };
+  try {
+    refresh();
+    const body = await movie.openRange(start, end, cancelled.signal);
+    if (res.destroyed) {
+      await body.cancel();
+      return;
+    }
+    res.writeHead(status, headers);
+    await pipeline(
+      Readable.fromWeb(body),
+      new Transform({
+        transform(chunk, _, callback) {
+          remaining -= chunk.length;
+          refresh();
+          if (remaining < 0) callback(new Error("Upstream sent excess bytes"));
+          else callback(null, chunk);
+        },
+        flush(callback) {
+          callback(
+            remaining
+              ? new Error("Upstream ended before the range finished")
+              : null,
+          );
+        },
+      }),
+      res,
+      { signal: cancelled.signal },
+    );
+  } catch {
+    if (!res.destroyed && !res.headersSent)
+      res.writeHead(502, { "Cache-Control": "no-store" }).end();
+    else if (!res.destroyed) res.destroy();
+  } finally {
+    clearTimeout(timer);
+  }
 }

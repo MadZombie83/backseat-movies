@@ -2,12 +2,8 @@ package com.backseatmovies.player;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.text.InputType;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.content.Intent;
 import android.widget.ProgressBar;
-import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
@@ -24,15 +20,18 @@ final class PlexPicker implements AutoCloseable {
     private final File folder;
     private final Consumer<File> host;
     private final Consumer<File> remove;
+    private final Consumer<MovieSource> hostStream;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private AlertDialog dialog;
     private PlexClient.Transfer transfer;
+    private PlexClient.Transfer signIn;
 
-    PlexPicker(Activity activity, File folder, Consumer<File> host, Consumer<File> remove) {
+    PlexPicker(Activity activity, File folder, Consumer<File> host, Consumer<File> remove, Consumer<MovieSource> hostStream) {
         this.activity = activity;
         this.folder = folder;
         this.host = host;
         this.remove = remove;
+        this.hostStream = hostStream;
     }
 
     void show() {
@@ -68,66 +67,91 @@ final class PlexPicker implements AutoCloseable {
     }
 
     private void connect() {
-        LinearLayout fields = new LinearLayout(activity);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        int padding = Math.round(20 * activity.getResources().getDisplayMetrics().density);
-        fields.setPadding(padding, 0, padding, 0);
-        EditText address = new EditText(activity);
-        address.setSingleLine();
-        address.setHint("https://server:32400");
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        fields.addView(address);
-        EditText token = new EditText(activity);
-        token.setSingleLine();
-        token.setHint("Plex access token");
-        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        token.setSaveEnabled(false);
-        fields.addView(token);
-        TextView status = new TextView(activity);
-        fields.addView(status);
-        AlertDialog prompt = new AlertDialog.Builder(activity).setTitle("Connect to Plex").setView(fields)
-                .setPositiveButton("Connect", null).setNegativeButton("Back", (window, which) -> show()).show();
+        var preferences = activity.getPreferences(Activity.MODE_PRIVATE);
+        String clientId = preferences.getString("plex-client-id", null);
+        if (clientId == null) {
+            clientId = java.util.UUID.randomUUID().toString();
+            preferences.edit().putString("plex-client-id", clientId).apply();
+        }
+        PlexAuth auth = new PlexAuth(clientId);
+        PlexClient.Transfer attempt = new PlexClient.Transfer();
+        signIn = attempt;
+        AlertDialog prompt = new AlertDialog.Builder(activity).setTitle("Sign in with Plex")
+                .setMessage("Opening Plex in your browser. Finish signing in, then return to Backseat Movies.")
+                .setNegativeButton("Cancel", (window, choice) -> attempt.cancel()).show();
+        prompt.setOnCancelListener(window -> attempt.cancel());
         dialog = prompt;
-        Button button = prompt.getButton(AlertDialog.BUTTON_POSITIVE);
-        button.setOnClickListener(view -> {
-            PlexClient client;
+        worker.execute(() -> {
             try {
-                client = new PlexClient(address.getText().toString().trim(), token.getText().toString().trim());
-            } catch (IOException error) {
-                status.setText(error.getMessage());
-                return;
-            }
-            token.setText("");
-            button.setEnabled(false);
-            status.setText("Connecting…");
-            worker.execute(() -> {
-                try {
-                    List<PlexClient.Item> libraries = client.libraries();
-                    activity.runOnUiThread(() -> {
-                        if (!prompt.isShowing() || activity.isDestroyed()) return;
-                        if (libraries.isEmpty()) {
-                            status.setText("No personal movie libraries are available to this account.");
-                            button.setEnabled(true);
-                        } else {
-                            prompt.dismiss();
-                            chooseLibrary(client, libraries);
-                        }
-                    });
-                } catch (Exception error) {
-                    activity.runOnUiThread(() -> {
-                        if (!prompt.isShowing() || activity.isDestroyed()) return;
-                        status.setText(message(error, "Could not connect to Plex. Check the server and network."));
-                        button.setEnabled(true);
-                    });
+                PlexAuth.Pin pin = auth.start();
+                activity.runOnUiThread(() -> {
+                    if (!prompt.isShowing() || activity.isDestroyed()) return;
+                    try {
+                        activity.startActivity(new Intent(Intent.ACTION_VIEW, pin.page()));
+                    } catch (android.content.ActivityNotFoundException error) {
+                        attempt.cancel();
+                        finish(prompt, "No browser could open Plex sign-in.");
+                    }
+                });
+                List<PlexAuth.Server> servers = auth.awaitServers(pin, attempt);
+                activity.runOnUiThread(() -> {
+                    if (!prompt.isShowing() || activity.isDestroyed()) return;
+                    prompt.dismiss();
+                    signIn = null;
+                    showServers(servers);
+                });
+            } catch (Exception error) {
+                if (!attempt.cancelled()) {
+                    finish(prompt, message(error, "Could not complete Plex sign-in. Check internet access."));
                 }
-            });
+            }
         });
     }
 
-    private void chooseLibrary(PlexClient client, List<PlexClient.Item> libraries) {
+    private void showServers(List<PlexAuth.Server> servers) {
+        if (servers.isEmpty()) {
+            dialog = new AlertDialog.Builder(activity).setMessage("No Plex Media Servers are available to this account.")
+                    .setPositiveButton("Back", (window, choice) -> show()).show();
+            return;
+        }
+        dialog = new AlertDialog.Builder(activity).setTitle("Choose a Plex server")
+                .setItems(servers.stream().map(PlexAuth.Server::title).toArray(String[]::new),
+                        (window, choice) -> loadLibraries(servers, servers.get(choice)))
+                .setNegativeButton("Back", (window, choice) -> show()).show();
+    }
+
+    private void loadLibraries(List<PlexAuth.Server> servers, PlexAuth.Server server) {
+        AlertDialog loading = new AlertDialog.Builder(activity).setMessage("Loading Plex libraries…")
+                .setNegativeButton("Cancel", (window, choice) -> showServers(servers)).show();
+        dialog = loading;
+        worker.execute(() -> {
+            Exception failure = new IOException("No reachable connection to this Plex server.");
+            for (PlexClient client : server.connections()) {
+                try {
+                    List<PlexClient.Item> libraries = client.libraries();
+                    activity.runOnUiThread(() -> {
+                        if (!loading.isShowing() || activity.isDestroyed()) return;
+                        loading.dismiss();
+                        if (libraries.isEmpty()) {
+                            dialog = new AlertDialog.Builder(activity).setMessage("No personal movie libraries are available on this server.")
+                                    .setPositiveButton("Back", (window, choice) -> showServers(servers)).show();
+                        } else {
+                            chooseLibrary(client, libraries, servers);
+                        }
+                    });
+                    return;
+                } catch (Exception error) {
+                    failure = error;
+                }
+            }
+            finish(loading, message(failure, "Could not reach this Plex server."));
+        });
+    }
+
+    private void chooseLibrary(PlexClient client, List<PlexClient.Item> libraries, List<PlexAuth.Server> servers) {
         dialog = new AlertDialog.Builder(activity).setTitle("Plex movie libraries")
                 .setItems(titles(libraries), (window, which) -> loadMovies(client, libraries.get(which), 0, java.util.Collections.emptyList()))
-                .setNegativeButton("Back", (window, which) -> show()).show();
+                .setNegativeButton("Back", (window, which) -> showServers(servers)).show();
     }
 
     private void loadMovies(PlexClient client, PlexClient.Item library, int offset, List<Integer> earlierPages) {
@@ -142,7 +166,7 @@ final class PlexPicker implements AutoCloseable {
                     loading.dismiss();
                     AlertDialog.Builder picker = new AlertDialog.Builder(activity).setTitle(library.title())
                             .setNegativeButton("Back", (window, which) -> show())
-                            .setItems(titles(page.movies()), (window, which) -> download(client, page.movies().get(which)));
+                            .setItems(titles(page.movies()), (window, which) -> choosePlayback(client, page.movies().get(which)));
                     if (page.nextOffset() >= 0) picker.setPositiveButton("Next page", (window, which) -> {
                         List<Integer> history = new ArrayList<>(earlierPages);
                         history.add(offset);
@@ -156,6 +180,32 @@ final class PlexPicker implements AutoCloseable {
                 });
             } catch (Exception error) {
                 finish(loading, message(error, "Could not load Plex movies."));
+            }
+        });
+    }
+
+    private void choosePlayback(PlexClient client, PlexClient.Item movie) {
+        dialog = new AlertDialog.Builder(activity).setTitle(movie.title())
+                .setItems(new String[]{"Stream movie", "Download movie"}, (window, choice) -> {
+                    if (choice == 0) stream(client, movie);
+                    else download(client, movie);
+                }).setNegativeButton("Cancel", (window, choice) -> show()).show();
+    }
+
+    private void stream(PlexClient client, PlexClient.Item movie) {
+        AlertDialog loading = new AlertDialog.Builder(activity).setMessage("Checking Plex playback…")
+                .setNegativeButton("Cancel", null).show();
+        dialog = loading;
+        worker.execute(() -> {
+            try {
+                MovieSource source = client.streamMovie(movie);
+                activity.runOnUiThread(() -> {
+                    if (!loading.isShowing() || activity.isDestroyed()) return;
+                    loading.dismiss();
+                    hostStream.accept(source);
+                });
+            } catch (Exception error) {
+                finish(loading, message(error, "Could not stream the selected Plex movie."));
             }
         });
     }
@@ -210,6 +260,7 @@ final class PlexPicker implements AutoCloseable {
     }
 
     @Override public void close() {
+        if (signIn != null) signIn.cancel();
         if (transfer != null) transfer.cancel();
         if (dialog != null) dialog.dismiss();
         worker.shutdownNow();

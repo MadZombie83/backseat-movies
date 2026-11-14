@@ -134,3 +134,87 @@ test("cancelling a Plex transfer discards partial bytes", async (t) => {
   );
   assert.deepEqual(await readdir(folder), []);
 });
+
+test("a Plex stream serves authenticated room ranges without downloading a file", async (t) => {
+  const { createApp } = await import("../src/server.mjs");
+  const upstream = createPlexClient(
+    "https://plex.example",
+    "private-test-token",
+    async (url, options) => {
+      if (url.pathname.startsWith("/library/metadata/")) {
+        return Response.json({
+          MediaContainer: {
+            Metadata: [
+              {
+                type: "movie",
+                ratingKey: "3",
+                title: "Film",
+                Media: [
+                  {
+                    container: "mp4",
+                    Part: [{ key: "/library/parts/1/1/file.mp4", size: 10 }],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      assert.equal(url.search, "");
+      assert.equal(options.headers["X-Plex-Token"], "private-test-token");
+      const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(options.headers.Range);
+      return new Response("0123456789".slice(+first, +last + 1), {
+        status: 206,
+        headers: { "Content-Range": `bytes ${first}-${last}/10` },
+      });
+    },
+  );
+  const movie = await upstream.streamMovie("3", new AbortController().signal);
+  const { server, wss } = createApp({ takeLaunchMovie: () => movie });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    for (const peer of wss.clients) peer.terminate();
+    server.close();
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const socket = new WebSocket(origin.replace("http:", "ws:"));
+  await new Promise((resolve) =>
+    socket.addEventListener("open", resolve, { once: true }),
+  );
+  const welcome = new Promise((resolve) =>
+    socket.addEventListener(
+      "message",
+      ({ data }) => resolve(JSON.parse(data)),
+      { once: true },
+    ),
+  );
+  socket.send(
+    JSON.stringify({
+      v: 1,
+      type: "hello",
+      create: true,
+      launch: "a".repeat(48),
+    }),
+  );
+  const message = await welcome;
+  assert.equal(message.type, "welcome");
+  assert.doesNotMatch(
+    JSON.stringify(message),
+    /private-test-token|plex\.example/,
+  );
+  const response = await fetch(origin + message.sharedMovie.url, {
+    headers: { Range: "bytes=3-6" },
+  });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get("content-range"), "bytes 3-6/10");
+  assert.equal(await response.text(), "3456");
+  assert.equal(
+    (
+      await fetch(
+        origin +
+          message.sharedMovie.url.replace(/[a-f0-9]{48}$/, "0".repeat(48)),
+      )
+    ).status,
+    404,
+  );
+});
