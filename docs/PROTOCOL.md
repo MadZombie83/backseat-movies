@@ -6,7 +6,7 @@ Each JSON message has `v: 1` and `type`. One same-origin WebSocket at the servin
 | --- | --- | --- |
 | client → server | `hello {create:true,name}` | Create room and become parent |
 | client → server | `hello {code,name,token?}` | Join/rejoin; token is per-player private capability |
-| server → client | `welcome {id,token,code}` | Save token in tab session storage; never share it |
+| server → client | `welcome {id,token,code,sharedMovie?}` | Save the member token locally. When present, load the shared movie before preparing. |
 | client → server | `ping {t0}` | Client monotonic timestamp |
 | server → client | `pong {t0,server}` | Estimate clock offset/RTT |
 | client → server | `ready {ready,media:{size,duration}}` | Set preparation and coarse media match |
@@ -22,3 +22,22 @@ State: `{seq,position,at,playing,reason}`. Revision `seq` increases only for aut
 Play requires all registered players online/prepared, finite media duration, identical byte size and duration within 0.5 seconds. A disconnected child blocks resume for up to the retention window unless it rejoins; the parent may create a new session. All joins pause, including resumed peers. Autoplay rejection must reset readiness and pause the room.
 
 Payload limit 16 KiB; per-socket rate limit 30 messages/second. Parent id alone grants nothing: server associates command privileges with the socket authenticated by its random member token. Codes have six digits and are not hardened passwords. WSS and stronger invitation/rate controls are required beyond trusted LAN testing.
+
+The optional `sharedMovie` descriptor contains `{name,size,url}`. Its URL is relative to the host, scoped to one room and connection, and separate from the member's resume token. A replacement connection receives a fresh URL. The host serves GET and HEAD, supports a single byte range, and rejects new requests using the old URL after replacement or disconnect. Rejoining retains the room timeline and resets readiness.
+
+Parent clients can send `{v:1,type:"remove-screen",id}` to remove a disconnected viewer from their room. The server rejects removal of the parent or a connected viewer. The removed screen must join again by room code.
+
+Parent clients can send `{v:1,type:"viewer-pause",allowed:true}` to grant viewers pause permission for the current room. It defaults to false. State messages carry the permission as `viewerPause`. An authorized viewer pause uses the coordinator’s current position, regardless of the client’s supplied playhead.
+
+The desktop picker gives the local player a short-lived, single-use launch token. The optional `launch` field on a create `hello` consumes that token and sets the room source. Viewers still join by code and receive separate stream URLs. The selected file path stays in the desktop process.
+
+
+Clients that support switching the shared source send `movieUpdates: true` in
+`hello`. The server includes `mediaRevision` in `welcome`. When a host replaces
+the source, the room keeps its code and member tokens. The server increments
+`mediaRevision`, clears readiness, resets playback to zero, and sends each
+screen `movie-changed {mediaRevision,sharedMovie}` with a fresh stream URL.
+Clients include that revision in `ready`, `buffer`, `command`, and `telemetry`;
+the server ignores messages for an older movie. Older clients can use the
+initial movie at revision zero. The host can switch movies when every retained
+screen supports updates.

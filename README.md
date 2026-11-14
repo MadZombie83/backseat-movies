@@ -4,15 +4,17 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.13
+## Backseat Movies — Preview v1.0.14
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.13-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.14-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
 
-This source preview includes a **Samsung Tizen TV viewer**, targeting Tizen 6.5 or newer. On the TV, enter the host's IP address, port, and room code. The TV uses the same synchronized player as the other screens. Developer installation requires a Samsung TV certificate profile. Joining, playback, pause, seek, and exit passed in Chromium. Physical TV testing is pending. [Tizen build and setup](docs/TIZEN.md)
+The source preview includes a **Samsung Tizen TV viewer**, targeting Tizen 6.5 or newer. On the TV, enter the host's IP address, port, and room code. The TV uses the same synchronized player as the other screens. Developer installation requires a Samsung TV certificate profile. Joining, playback, pause, seek, and exit passed in Chromium. Physical TV testing is pending. [Tizen build and setup](docs/TIZEN.md)
 
 On desktop and Android, **Invite screens** shows the room QR, link, and six-digit code. **Find hosts** discovers active hosts on local Wi-Fi. Manual IP entry and browser room links remain available.
 
-The previous packaged installers remain available under [Preview v1.0.12](https://github.com/MadZombie83/backseat-movies/releases/tag/v1.0.12-preview). Build the v1.0.13 host and TV viewer from the source ZIP to try the TV room flow.
+On Windows, Linux, Android, and Fire OS, **Plex** remembers your sign-in when secure storage is available. Use **Sign out** in the Plex picker to clear it. When you choose **Stream movie**, the host reports the room’s playback to Plex Dashboard → Now Playing. Use **Change movie** to keep your viewers in the same room as they prepare the replacement movie. [Plex setup and dashboard test](docs/PLEX.md)
+
+The previous packaged installers remain available under [Preview v1.0.12](https://github.com/MadZombie83/backseat-movies/releases/tag/v1.0.12-preview). Build the new preview from the source ZIP.
 
 The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the current preview.
 
