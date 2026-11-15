@@ -16,7 +16,9 @@ internet when the TV can reach the host.
    and restart the TV. Connect the laptop and TV to the same network.
    Connect using Tizen Studio Device Manager and permit app installation.
 3. Open your Backseat Movies source folder and run these commands. Adjust
-   the CLI path and certificate profile name for your installation.
+   the CLI path and certificate profile name for your installation. The
+   builder detects the standard `$HOME/tizen-studio` installation. Use
+   the CLI’s `security-profiles list` command to find your profile.
 
 ```sh
 export TIZEN_CLI="$HOME/tizen-studio/tools/ide/bin/tizen"
@@ -25,13 +27,15 @@ bash Build-Backseat-Movies.sh tizen --check
 bash Build-Backseat-Movies.sh tizen
 ```
 
+To build all four formats together, run `bash Build-Backseat-Movies.sh all` after exporting `TIZEN_PROFILE`.
+
 The builder prints the output directory under `releases/`. It includes a
 signed `.wgt`, checksums, and a source commit record. Use the exact output
 directory in the install command. Get the TV serial from
 `"$HOME/tizen-studio/tools/sdb" devices`.
 
 ```sh
-"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.15-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
+"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.16-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
 "$TIZEN_CLI" run -s "TV_SERIAL" -p BSeatMovie.BackseatMovies
 ```
 
