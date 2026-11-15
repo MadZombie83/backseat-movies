@@ -559,6 +559,7 @@ function updateMovieControls() {
   $("create").hidden = connected || desktopHost || nativeRoom || tvViewer;
   $("joinForm").hidden = connected || desktopJoin;
   $("pictureProblem").hidden = !connected || !plexDirect;
+  $("networkShare").hidden = !desktopHost;
   $("hostMovie").hidden =
     !desktopHost &&
     !(nativeRoom && parent && location.hostname === "127.0.0.1");
@@ -950,17 +951,40 @@ if (
   };
 }
 if (desktopHost) {
+  const pickMovie = (share) =>
+    desktop.hostMovie(canControlMovie() ? creds : undefined, share);
   $("hostMovie").onclick = async () => {
-    $("hostMovie").disabled = true;
+    $("hostMovie").disabled = $("networkShare").disabled = true;
     try {
-      const error = await desktop.hostMovie(
-        canControlMovie() ? creds : undefined,
-      );
+      const error = await pickMovie();
       if (error) status(error);
     } catch {
       status("Could not open the movie picker.");
     } finally {
-      $("hostMovie").disabled = false;
+      $("hostMovie").disabled = $("networkShare").disabled = false;
+    }
+  };
+  const shareDialog = $("shareDialog");
+  $("networkShare").onclick = () => {
+    $("shareStatus").textContent = "";
+    shareDialog.showModal();
+  };
+  $("cancelShare").onclick = () => shareDialog.close();
+  shareDialog.addEventListener("cancel", (event) => {
+    if ($("browseShare").disabled) event.preventDefault();
+  });
+  $("shareForm").onsubmit = async (event) => {
+    event.preventDefault();
+    $("browseShare").disabled = $("cancelShare").disabled = true;
+    $("shareStatus").textContent = "Opening the share…";
+    try {
+      const error = await pickMovie($("shareFolder").value.trim());
+      if (error) $("shareStatus").textContent = error;
+      else shareDialog.close();
+    } catch {
+      $("shareStatus").textContent = "Could not open the network share.";
+    } finally {
+      $("browseShare").disabled = $("cancelShare").disabled = false;
     }
   };
 }

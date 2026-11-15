@@ -61,6 +61,7 @@
                 <h3>Movie</h3>
                 <span id="media">No movie selected</span>
               </div>
+              <button id="networkShare" hidden>Network share</button>
               <button id="plexSource" hidden>Plex</button>
               <label id="localPicker" class="file-picker">
                 <span>Choose file</span>
@@ -241,6 +242,27 @@
       <button id="copyInvite">Copy link</button>
       <span id="inviteStatus" role="status"></span>
       <form method="dialog"><button>Done</button></form>
+    </dialog>
+    <dialog id="shareDialog" aria-labelledby="shareTitle">
+      <h2 id="shareTitle">Open a network share</h2>
+      <form id="shareForm">
+        <label for="shareFolder">Folder address</label>
+        <input
+          id="shareFolder"
+          placeholder="smb://server/Movies"
+          aria-describedby="shareHint"
+          autocomplete="off"
+          spellcheck="false"
+          required
+        />
+        <p id="shareHint">
+          Use a share address or its mounted folder path. Sign in through your
+          file manager if prompted.
+        </p>
+        <p id="shareStatus" role="status"></p>
+        <button type="submit" id="browseShare">Browse movies</button>
+        <button type="button" id="cancelShare">Cancel</button>
+      </form>
     </dialog>
     <script src="/vendor/NoSleep.min.js"></script>
     <script type="module" src="/app.mjs"></script>

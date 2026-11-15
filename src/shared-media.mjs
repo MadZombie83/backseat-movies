@@ -1,13 +1,7 @@
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import {
-  closeSync,
-  constants,
-  createReadStream,
-  fstatSync,
-  openSync,
-  statSync,
-} from "node:fs";
+import { constants, statSync } from "node:fs";
+import { open, stat } from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 
 const MIME = {
@@ -21,7 +15,16 @@ const MIME = {
 export function openSharedMovie(filePath) {
   if (!filePath) return null;
   const path = resolve(filePath);
-  const stat = statSync(path);
+  return describeMovie(path, statSync(path));
+}
+
+export async function openSharedMovieFile(filePath) {
+  if (!filePath) return null;
+  const path = resolve(filePath);
+  return describeMovie(path, await stat(path));
+}
+
+function describeMovie(path, stat) {
   if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size < 1)
     throw new Error("Shared movie must be a nonempty regular file");
   return {
@@ -102,38 +105,54 @@ export function serveSharedMovie(req, res, movie) {
     void proxyRange(res, movie, selected, headers);
     return;
   }
+  void serveFileRange(req, res, movie, { start, end, status }, headers);
+}
+
+async function serveFileRange(
+  req,
+  res,
+  movie,
+  { start, end, status },
+  headers,
+) {
   // Validate the opened file so a replacement between lookup and open cannot
   // serve bytes from a different movie under the same stream URL.
-  let fd;
-  let stat;
+  let file;
+  let current;
   try {
-    fd = openSync(movie.path, constants.O_RDONLY | constants.O_NONBLOCK);
-    stat = fstatSync(fd);
+    file = await open(movie.path, constants.O_RDONLY | constants.O_NONBLOCK);
+    current = await file.stat();
   } catch {
-    if (fd !== undefined) closeSync(fd);
+    await file?.close().catch(() => {});
+    if (res.destroyed) return;
     res.writeHead(404, { "Cache-Control": "no-store" });
     res.end();
     return;
   }
+  if (res.destroyed) {
+    await file.close().catch(() => {});
+    return;
+  }
   if (
-    !stat.isFile() ||
-    stat.size !== movie.size ||
-    stat.mtimeMs !== movie.modified ||
-    stat.dev !== movie.device ||
-    stat.ino !== movie.inode
+    !current.isFile() ||
+    current.size !== movie.size ||
+    current.mtimeMs !== movie.modified ||
+    current.dev !== movie.device ||
+    current.ino !== movie.inode
   ) {
-    closeSync(fd);
+    await file.close().catch(() => {});
+    if (res.destroyed) return;
     res.writeHead(409, { "Cache-Control": "no-store" });
-    res.end("Shared movie changed. Restart the host to select it again.");
+    res.end("Shared movie changed. Select it again on the host.");
     return;
   }
   res.writeHead(status, headers);
   if (req.method === "HEAD") {
-    closeSync(fd);
     res.end();
+    await file.close().catch(() => {});
     return;
   }
-  const stream = createReadStream(movie.path, { fd, start, end });
+  const stream = file.createReadStream({ start, end });
   stream.on("error", () => res.destroy());
   res.on("close", () => stream.destroy());
   stream.pipe(res);

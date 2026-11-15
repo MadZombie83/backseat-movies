@@ -1,9 +1,9 @@
 import { advertiseHost, findHosts } from "./discovery.mjs";
 import { createPlexAuth, plexClientId } from "./plex-auth.mjs";
 import { plexDownloads } from "./plex.mjs";
-import { rm } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { openSharedMovie } from "./src/shared-media.mjs";
+import { openSharedMovie, openSharedMovieFile } from "./src/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { normalizeDelay } from "./public/sync.mjs";
 import { join as joinPath } from "node:path";
@@ -11,6 +11,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell, safeStorag
 import { networkInterfaces } from "node:os";
 import { createApp } from "./src/server.mjs";
 import { parseHostInvite } from "./host-address.mjs";
+import { networkFolder } from "./network-share.mjs";
 
 const PORT = Number(process.env.BACKSEAT_PORT || 8787);
 const LOOPBACK = `http://127.0.0.1:${PORT}`;
@@ -360,22 +361,34 @@ ipcMain.handle("backseat:open-plex", (event, room) => {
   });
   void panel.loadFile(joinPath(app.getAppPath(), "plex.html"));
 });
-ipcMain.handle("backseat:host-movie", async (event, room) => {
+ipcMain.handle("backseat:host-movie", async (event, room, share) => {
   if (!isLocalPlayer(event) || choosingMovie) return "";
   choosingMovie = true;
   try {
+    let defaultPath;
+    if (share !== undefined) {
+      try {
+        defaultPath = await networkFolder(share);
+        if (!(await stat(defaultPath)).isDirectory()) return "Enter the folder that contains your movies.";
+      } catch (error) {
+        return error.code ? "Could not open the share folder. Check the address and your access." : error.message;
+      }
+      if (window.isDestroyed() || !isLocalPlayer(event)) return "";
+    }
     const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-      title: "Choose a movie to host",
+      title: defaultPath ? "Choose a movie from the network share" : "Choose a movie to host",
+      defaultPath,
       properties: ["openFile"],
       filters: [{ name: "Video files", extensions: ["mp4", "m4v", "webm", "mov", "mkv"] }],
     });
     if (canceled || window.isDestroyed() || !isLocalPlayer(event)) return "";
-    const movie = openSharedMovie(filePaths[0]);
+    const movie = await openSharedMovieFile(filePaths[0]);
+    if (window.isDestroyed() || !isLocalPlayer(event)) return "";
     if (!movie) return "Choose a video file to host.";
     await hostMovie(movie, room);
     return "";
   } catch {
-    return room ? "Could not change the room movie. Check that the file, room, and viewers are current." : "Could not host this movie. Choose a readable video saved on this computer.";
+    return room ? "Could not change the room movie. Check that the file, room, and viewers are current." : "Could not open this movie. Check that the file or network share is reachable and readable.";
   } finally {
     choosingMovie = false;
   }

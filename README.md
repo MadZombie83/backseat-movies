@@ -29,6 +29,12 @@ In the installed app, choose **Find hosts** under **Join another host** on deskt
 
 On Windows or Linux, open **Help → Backseat Movies Help**, or press **F1**. On Android and Fire OS, tap **Help** in the top toolbar. The installed apps include the guide and can open it offline. In a browser, the **Help** link opens a separate tab so it keeps the player page open.
 
+## Host from a network share
+
+On Windows or Linux, choose **Network share**, enter the SMB address or
+mounted folder path, and pick a movie. The desktop host streams it to
+the room. [Windows and Kubuntu setup and testing](docs/SMB.md)
+
 ## Stream or download from Plex
 
 On Windows, Linux, Android, and Fire OS, open **Plex** to stream or download an authorized movie from a personal Plex Media Server library. The app remembers your sign-in when secure storage is available. Live streams report one playback session for the room to your Plex server. Downloaded movies can be hosted offline. If a screen can’t play the original, the host can ask Plex for one shared H.264/AAC stream. [Plex setup, picture troubleshooting, and dashboard check](docs/PLEX.md)

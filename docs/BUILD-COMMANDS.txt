@@ -1,15 +1,15 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
 Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.15 | Git tag v1.0.15-preview
+Backseat Movies — Preview v1.0.16 | Git tag v1.0.16-preview
 
 1. OPEN THE SOURCE FOLDER
 
-Download Backseat-Movies-Preview-v1.0.15-source.zip from the GitHub
+Download Backseat-Movies-Preview-v1.0.16-source.zip from the GitHub
 main branch. Open a terminal and run these commands if it is in Downloads:
 
     cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.15-source.zip
-    cd Backseat-Movies-1.0.15-preview
+    unzip Backseat-Movies-Preview-v1.0.16-source.zip
+    cd Backseat-Movies-1.0.16-preview
 
 You can also build from the existing development checkout:
 
@@ -41,7 +41,19 @@ To build one target, replace all with windows, linux, or android:
     bash Build-Backseat-Movies.sh android
 
 The Samsung TV developer preview uses a separate signing profile.
-See docs/TIZEN.md, then run bash Build-Backseat-Movies.sh tizen.
+See docs/TIZEN.md. Set TIZEN_PROFILE to your registered Samsung TV profile.
+The builder finds Tizen CLI in the standard Tizen Studio directory.
+
+    "$HOME/tizen-studio/tools/ide/bin/tizen" security-profiles list
+    export TIZEN_PROFILE="YourSamsungTVProfile"
+    bash Build-Backseat-Movies.sh tizen --check
+    bash Build-Backseat-Movies.sh tizen
+
+To build the TV package with Windows, Linux and Android in one run,
+keep TIZEN_PROFILE set and use:
+
+    bash Build-Backseat-Movies.sh all --check
+    bash Build-Backseat-Movies.sh all
 
 The first build may need internet access to download dependencies.
 The build commands run locally. The Windows installer compiles using
@@ -50,16 +62,17 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.15-preview/. Each run gets its own build folder.
+releases/v1.0.16-preview/. Each run gets its own build folder.
 
-    ls -lt releases/v1.0.15-preview/
-    find releases/v1.0.15-preview -maxdepth 2 -type f -print
+    ls -lt releases/v1.0.16-preview/
+    find releases/v1.0.16-preview -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.15-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.15-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.15-preview-Android.apk
+    Backseat-Movies-1.0.16-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.16-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.16-preview-Android.apk
+    Backseat-Movies-1.0.16-preview-Samsung-Tizen.wgt (when selected)
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 
@@ -198,3 +211,10 @@ If the Android check fails, this is the SDK setup command for this laptop:
     bash "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/work/android-toolchain/setup-sdk.sh"
 
 For a build failure, share the failing target and the last error lines.
+
+
+TEST A NETWORK SHARE
+
+On the Windows or Linux host, select Network share. Enter smb://server/Movies,
+a Windows mapped folder or UNC path, or a Linux mount path. Choose Browse
+movies and pick a movie. Run the seek and movie-switch checks in docs/SMB.md.

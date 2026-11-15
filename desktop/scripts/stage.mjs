@@ -14,7 +14,7 @@ mkdirSync(output, { recursive: true });
 // Preserve source tree layout: src/server.mjs expects ../public assets.
 cpSync(join(repo, "src"), join(output, "src"), { recursive: true });
 cpSync(join(repo, "public"), join(output, "public"), { recursive: true });
-for (const file of ["main.mjs", "plex.mjs", "plex-hls.mjs", "plex-auth.mjs", "plex.html", "plex-dialog.js", "plex-preload.cjs", "host-address.mjs", "discovery.mjs", "join.html", "join.js", "join-preload.cjs", "player-preload.cjs"]) {
+for (const file of ["main.mjs", "plex.mjs", "plex-hls.mjs", "plex-auth.mjs", "plex.html", "plex-dialog.js", "plex-preload.cjs", "host-address.mjs", "network-share.mjs", "discovery.mjs", "join.html", "join.js", "join-preload.cjs", "player-preload.cjs"]) {
   cpSync(join(desktop, file), join(output, file));
 }
 cpSync(join(desktop, "assets"), join(output, "assets"), { recursive: true });

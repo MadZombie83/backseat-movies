@@ -381,7 +381,8 @@ video {
   margin-bottom: 0;
 }
 
-#inviteDialog {
+#inviteDialog,
+#shareDialog {
   color: inherit;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -389,7 +390,8 @@ video {
   width: min(28rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
 }
-#inviteDialog::backdrop {
+#inviteDialog::backdrop,
+#shareDialog::backdrop {
   background: #020915bd;
 }
 #inviteQr {
@@ -398,7 +400,8 @@ video {
   height: auto;
   margin: 10px auto;
 }
-#inviteLink {
+#inviteLink,
+#shareFolder {
   width: 100%;
 }
 #inviteDialog form {

@@ -3,6 +3,9 @@ set -euo pipefail
 project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname -- "$project")"
 cli="${TIZEN_CLI:-tizen}"
+if [[ -z "${TIZEN_CLI:-}" && -x "$HOME/tizen-studio/tools/ide/bin/tizen" ]]; then
+  cli="$HOME/tizen-studio/tools/ide/bin/tizen"
+fi
 profile="${TIZEN_PROFILE:-}"
 mode="${1:-}"
 version="$(node -p 'require(process.argv[1]).version' "$root/package.json")"
@@ -16,7 +19,16 @@ else
   fi
   if [[ "$mode" == --check ]]; then
     "$cli" version
-    "$cli" security-profiles list
+    profiles="$("$cli" security-profiles list)"
+    printf '%s\n' "$profiles"
+    if ! awk -v expected="$profile" '
+      { sub(/  +O[[:space:]]*$/, ""); sub(/[[:space:]]+$/, ""); sub(/^[[:space:]]+/, "") }
+      $0 == expected { found = 1 }
+      END { exit !found }
+    ' <<< "$profiles"; then
+      printf 'Tizen signing profile "%s" is not registered. Set TIZEN_PROFILE to a listed profile.\n' "$profile" >&2
+      exit 1
+    fi
     printf 'Use Samsung certificate profile %s to sign the TV package.\n' "$profile"
     exit 0
   fi

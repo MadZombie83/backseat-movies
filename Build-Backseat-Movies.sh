@@ -17,7 +17,7 @@ if $check && [[ -z "$choice" ]]; then
 fi
 if [[ -z "$choice" ]]; then
   printf '%s\n' 'Backseat Movies local builder' '1. Windows Setup (.exe)' \
-    '2. Linux (.AppImage)' '3. Android / Fire (.apk)' '4. Windows, Linux and Android' '5. Samsung TV / Tizen (.wgt)'
+    '2. Linux (.AppImage)' '3. Android / Fire (.apk)' '4. All configured targets' '5. Samsung TV / Tizen (.wgt)'
   read -r -p 'Package to build (number, or Enter to cancel): ' choice || exit 0
   [[ -n "$choice" ]] || exit 0
 fi
@@ -26,7 +26,10 @@ case "$choice" in
   2|linux) targets=(linux) ;;
   3|android) targets=(android) ;;
   5|tizen) targets=(tizen) ;;
-  4|all) targets=(windows linux android) ;;
+  4|all)
+    targets=(windows linux android)
+    if [[ -n "${TIZEN_PROFILE:-}" ]]; then targets+=(tizen); fi
+    ;;
   *) echo "Choose windows, linux, android, tizen, or all." >&2; exit 2 ;;
 esac
 
