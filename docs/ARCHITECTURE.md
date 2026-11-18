@@ -46,7 +46,7 @@ A manual adjustment seeks only the local player immediately. Automatic correctio
 
 ## Fullscreen and screen wake lock
 
-`public/display.mjs` owns local display behavior, independently of the sync protocol. Fullscreen requires a local tap; the app does not try to force remote devices into fullscreen. Standard and prefixed element fullscreen methods are feature-detected. An Exit button stays available; parent Play/Pause buttons delegate to the existing authorized commands. There are no native media controls that would independently seek or pause a child.
+`web/display.mjs` owns local display behavior, independently of the sync protocol. Fullscreen requires a local tap; the app does not try to force remote devices into fullscreen. Standard and prefixed element fullscreen methods are feature-detected. An Exit button stays available; parent Play/Pause buttons delegate to the existing authorized commands. There are no native media controls that would independently seek or pause a child.
 
 When supported on a secure origin, a screen wake lock is requested while a player is connected, has granted playback permission, and has a loaded movie that has not ended. It stays requested through ordinary pauses and buffering. It releases on disconnect, file change, end, user opt-out, or hiding/leaving the page. Visibility return retries acquisition for an active session; system revocation/denial is reported without a request loop. A late grant after opt-out is released. No wake-lock state crosses the network.
 

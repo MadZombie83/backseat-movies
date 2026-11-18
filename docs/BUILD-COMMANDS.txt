@@ -1,25 +1,18 @@
 BACKSEAT MOVIES LOCAL BUILD INSTRUCTIONS
-Kubuntu / Linux laptop | Windows, Linux, and Android
-Backseat Movies — Preview v1.0.16 | Git tag v1.0.16-preview
+Kubuntu / Linux laptop | Windows, Linux, Android, and Samsung TV
+Backseat Movies — Preview v1.0.17 | Git tag v1.0.17-preview
 
-1. OPEN THE SOURCE FOLDER
+1. OPEN THE PROJECT
 
-Download Backseat-Movies-Preview-v1.0.16-source.zip from the GitHub
-main branch. Open a terminal and run these commands if it is in Downloads:
+    cd "$HOME/Backseat Movies"
 
-    cd "$HOME/Downloads"
-    unzip Backseat-Movies-Preview-v1.0.16-source.zip
-    cd Backseat-Movies-1.0.16-preview
+The current source is always at this stable path. Previous extracted
+versions are in workspace/previous-versions/. Freebuff can follow
+FREEBUFF-BUILD-HANDOFF.txt in the project root.
 
-You can also build from the existing development checkout:
+2. CHECK ALL FOUR TARGETS
 
-    cd "$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/outputs/backseat-movies-dev"
-
-For future versions, use the folder containing Build-Backseat-Movies.sh.
-The builder reads the version from the source and names the packages.
-
-2. CHECK ALL THREE TARGETS
-
+    export TIZEN_PROFILE="DerrickSamsungTV"
     bash Build-Backseat-Movies.sh all --check
 
 This checks prerequisites without building. The Windows target uses
@@ -30,11 +23,11 @@ copy. JDK 17 and the Android SDK are already set up for this checkout.
 
     bash Build-Backseat-Movies.sh all
 
-Or open the menu and choose 4 for Windows, Linux, and Android:
+Or open the menu and choose 4 for all configured targets:
 
     bash Build-Backseat-Movies.sh
 
-To build one target, replace all with windows, linux, or android:
+To build one target, replace all with windows, linux, android, or tizen:
 
     bash Build-Backseat-Movies.sh windows
     bash Build-Backseat-Movies.sh linux
@@ -62,17 +55,17 @@ native Linux tools, with no Wine or GitHub sign-in required.
 4. FIND AND VERIFY THE OUTPUT
 
 After completion, the builder prints the full path under
-releases/v1.0.16-preview/. Each run gets its own build folder.
+release/. All completed packages go directly into release/.
 
-    ls -lt releases/v1.0.16-preview/
-    find releases/v1.0.16-preview -maxdepth 2 -type f -print
+    ls -lt release/
+    find release -maxdepth 2 -type f -print
 
 Send these files from the completed build folder:
 
-    Backseat-Movies-1.0.16-preview-Windows-x64-Setup.exe
-    Backseat-Movies-1.0.16-preview-Linux-x86_64.AppImage
-    Backseat-Movies-1.0.16-preview-Android.apk
-    Backseat-Movies-1.0.16-preview-Samsung-Tizen.wgt (when selected)
+    Backseat-Movies-1.0.17-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.17-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.17-preview-Android.apk
+    Backseat-Movies-1.0.17-preview-Samsung-Tizen.wgt (when selected)
     SHA256SUMS.txt
     SOURCE-COMMIT.txt
 

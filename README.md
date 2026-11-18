@@ -4,9 +4,11 @@
 
 Browser-first proof of concept for families watching their own video files on multiple screens. No account, cloud service, upload, or internet connection is required during a session. A computer must run the local companion; each player needs its own copy of the movie. Two players are the first target; the coordinator caps sessions at four players including the parent.
 
-## Backseat Movies — Preview v1.0.16
+## Backseat Movies — Preview v1.0.17
 
-**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.16-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+**[Download the versioned source ZIP](https://github.com/MadZombie83/backseat-movies/raw/refs/heads/main/Backseat-Movies-Preview-v1.0.17-source.zip)** and extract it. [Build and device test instructions](docs/BUILD-COMMANDS.txt) · [Product roadmap](docs/STANDALONE-ROADMAP.md)
+
+The local project now uses one stable folder at `/home/derrick/Backseat Movies`, organized with `android/`, `tizen/`, `desktop/`, `windows/`, `linux/`, `web/`, `server/`, and `Assets/`. Completed packages go directly in `release/`. [Freebuff local build handoff](FREEBUFF-BUILD-HANDOFF.txt)
 
 Desktop hosts can open an SMB share through **Network share** and keep the room running while changing movies. Windows uses mapped folders or UNC paths. Kubuntu can open the share via KIO FUSE. [Network share setup and tests](docs/SMB.md)
 

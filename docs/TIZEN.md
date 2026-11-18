@@ -29,13 +29,13 @@ bash Build-Backseat-Movies.sh tizen
 
 To build all four formats together, run `bash Build-Backseat-Movies.sh all` after exporting `TIZEN_PROFILE`.
 
-The builder prints the output directory under `releases/`. It includes a
+The builder prints the output directory under `release/`. It includes a
 signed `.wgt`, checksums, and a source commit record. Use the exact output
 directory in the install command. Get the TV serial from
 `"$HOME/tizen-studio/tools/sdb" devices`.
 
 ```sh
-"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.16-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
+"$TIZEN_CLI" install -s "TV_SERIAL" --name "Backseat-Movies-1.0.17-preview-Samsung-Tizen.wgt" -- "/path/printed/by/the/builder"
 "$TIZEN_CLI" run -s "TV_SERIAL" -p BSeatMovie.BackseatMovies
 ```
 
