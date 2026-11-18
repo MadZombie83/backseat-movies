@@ -20,7 +20,7 @@ On desktop and Android, **Invite screens** shows the room QR, link, and six-digi
 
 On Windows, Linux, Android, and Fire OS, **Plex** remembers your sign-in when secure storage is available. Use **Sign out** in the Plex picker to clear it. When you choose **Stream movie**, the host reports the room’s playback to Plex Dashboard → Now Playing. Use **Change movie** to keep your viewers in the same room as they prepare the replacement movie. [Plex setup and dashboard test](docs/PLEX.md)
 
-The previous packaged installers remain available under [Preview v1.0.12](https://github.com/MadZombie83/backseat-movies/releases/tag/v1.0.12-preview). Build the new preview from the source ZIP.
+**[Download the v1.0.17 preview installers](https://github.com/MadZombie83/backseat-movies/releases/tag/v1.0.17-preview)** for Windows, Linux, Android / Fire OS, and Samsung Tizen. The release includes the full source ZIP, SHA-256 checksums, source commit, and signing details. Windows Setup is unsigned, Android uses the preview debug certificate, and the Samsung WGT has verified author and distributor signatures. Physical device acceptance is pending for these packages.
 
 The commands below describe the original browser prototype in this repository. Use the versioned ZIP for the current preview.
 
