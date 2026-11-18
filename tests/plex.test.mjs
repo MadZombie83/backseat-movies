@@ -136,7 +136,7 @@ test("cancelling a Plex transfer discards partial bytes", async (t) => {
 });
 
 test("a Plex stream serves authenticated room ranges without downloading a file", async (t) => {
-  const { createApp } = await import("../src/server.mjs");
+  const { createApp } = await import("../server/server.mjs");
   const timeline = [];
   const upstream = createPlexClient(
     "https://plex.example",

@@ -10,7 +10,7 @@ import {
   normalizeDelay,
   playerTargetTime,
   playerStartAt,
-} from "../public/sync.mjs";
+} from "../web/sync.mjs";
 test("clock offset selects lowest RTT sample despite jitter", () => {
   assert.deepEqual(clockSample(100, 230, 160), { rtt: 60, offset: 100 });
   assert.equal(

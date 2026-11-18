@@ -2,7 +2,7 @@
 
 For the current Kubuntu preview build, use the [local installer guide](../docs/BUILD-INSTALLERS.md).
 
-A first **installed-window** Windows/Linux/macOS host built with Electron. It bundles the *existing* `src/server.mjs` coordinator and `public/` movie player: opening the desktop application starts the coordinator, opens the player in its own window, and allows Fire tablets and other devices on the same LAN to join. No separate browser tab or Node terminal is required to run a packaged build.
+A first **installed-window** Windows/Linux/macOS host built with Electron. It bundles the *existing* `server/server.mjs` coordinator and `web/` movie player: opening the desktop application starts the coordinator, opens the player in its own window, and allows Fire tablets and other devices on the same LAN to join. No separate browser tab or Node terminal is required to run a packaged build.
 
 The existing synchronization protocol, 5 ms fine adjustment, buffering behavior and WebSocket session logic are unchanged. No internet connection is required at runtime.
 
@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-The staging script copies `../src`, `../public` and the installed `ws` module into `desktop/app/` (gitignored). Electron launches that copy, so edits to the original source require restarting `npm start`.
+The staging script copies `../server`, `../web` and the installed `ws` module into `desktop/app/` (gitignored). Electron launches that copy, so edits to the original source require restarting `npm start`.
 
 ## Build desktop packages
 

@@ -5,15 +5,15 @@ android {
     namespace 'com.backseatmovies.player'
     compileSdk 35
 
-    sourceSets.main.assets.srcDir('../../public')
+    sourceSets.main.assets.srcDir('../../web')
     packaging.resources.excludes += ['META-INF/INDEX.LIST', 'META-INF/io.netty.versions.properties']
 
     defaultConfig {
         applicationId 'com.backseatmovies.player'
         minSdk 26
         targetSdk 33
-        versionCode 18
-        versionName '1.0.16-preview'
+        versionCode 19
+        versionName '1.0.17-preview'
     }
 
     buildTypes {

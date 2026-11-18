@@ -4,7 +4,7 @@ import {
   createWakeManager,
   formatMovieTime,
   fallbackWakeRequest,
-} from "../public/display.mjs";
+} from "../web/display.mjs";
 class Sentinel extends EventTarget {
   released = false;
   async release() {

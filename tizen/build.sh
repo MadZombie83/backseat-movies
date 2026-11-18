@@ -41,7 +41,7 @@ fi
 stage="${scratch:+$scratch/project}"
 stage="${stage:-$out}"
 cp "$project"/{config.xml,index.html,launcher.js,tv.css} "$stage/"
-cp "$root/public/icon-192.png" "$stage/icon.png"
+cp "$root/web/icon-192.png" "$stage/icon.png"
 sed -i "s/ version=\"[0-9]*\.[0-9]*\.[0-9]*\" viewmodes=/ version=\"${version%%-*}\" viewmodes=/" "$stage/config.xml"
 if [[ "$mode" == --stage-only ]]; then exit 0; fi
 "$cli" build-web -- "$stage"

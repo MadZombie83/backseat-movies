@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
-import { createApp } from "../src/server.mjs";
+import { createApp } from "../server/server.mjs";
 async function start(t, options) {
   const app = createApp(options);
   const clients = [];

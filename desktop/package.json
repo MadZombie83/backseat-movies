@@ -1,6 +1,6 @@
 {
   "name": "backseat-movies-desktop-build",
-  "version": "1.0.16-preview",
+  "version": "1.0.17-preview",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,7 @@
     "start": "npm run stage && electron app",
     "dist": "npm run stage && electron-builder --config electron-builder.yml",
     "dist:linux": "npm run stage && electron-builder --linux AppImage --config electron-builder.yml",
-    "dist:windows": "bash scripts/build-windows.sh"
+    "dist:windows": "bash ../windows/build.sh"
   },
   "dependencies": {
     "ws": "8.22.1"

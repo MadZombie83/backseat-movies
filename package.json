@@ -1,14 +1,20 @@
 {
   "name": "backseat-movies",
-  "version": "1.0.16-preview",
+  "version": "1.0.17-preview",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node src/server.mjs",
+    "start": "node server/server.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
     "test:stream": "node tests/browser.mjs --shared",
-    "test:tizen": "node tests/tizen-browser.mjs"
+    "test:tizen": "node tests/tizen-browser.mjs",
+    "package": "bash Build-Backseat-Movies.sh all",
+    "package:check": "bash Build-Backseat-Movies.sh all --check",
+    "windows:exe": "bash Build-Backseat-Movies.sh windows",
+    "linux:build": "bash Build-Backseat-Movies.sh linux",
+    "android:build": "bash Build-Backseat-Movies.sh android",
+    "tizen:build": "bash Build-Backseat-Movies.sh tizen"
   },
   "engines": {
     "node": ">=22"

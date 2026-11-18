@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../desktop"
 
 nsis="${MAKENSIS:-$(command -v makensis || true)}"
 if [[ -z "$nsis" ]]; then
@@ -34,7 +34,7 @@ test -s "$payload/Backseat Movies.exe"
 # Native makensis embeds the uninstaller. No Windows program runs here.
 installer="$out/Backseat-Movies-$version-Windows-x64-Setup.exe"
 "$nsis" -WX -V2 "-DAPP_VERSION=$version" "-DPRODUCT_VERSION=${version%%-*}.0" \
-  "-DPAYLOAD=$payload" "-DOUTPUT=$installer" "-DAPP_ICON=$PWD/assets/icon.ico" \
-  installer/BackseatMovies.nsi
+  "-DPAYLOAD=$payload" "-DOUTPUT=$installer" "-DAPP_ICON=$PWD/../Assets/icon.ico" \
+  ../windows/BackseatMovies.nsi
 test -s "$installer"
 printf 'Windows installer: %s\n' "$installer"

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { createApp } from "../src/server.mjs";
+import { createApp } from "../server/server.mjs";
 import { parseHostAddress } from "../desktop/host-address.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -26,7 +26,7 @@ let app, site, browser;
 try {
   const staged = join(scratch, "tv");
   execFileSync("bash", [
-    join(root, "tizen-client/build.sh"),
+    join(root, "tizen/build.sh"),
     "--stage-only",
     staged,
   ]);

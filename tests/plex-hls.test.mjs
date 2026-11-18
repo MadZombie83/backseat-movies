@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPlexHls } from "../desktop/plex-hls.mjs";
-import { createApp } from "../src/server.mjs";
+import { createApp } from "../server/server.mjs";
 
 const universal = "/video/:/transcode/universal/";
 const origin = "https://plex.example";

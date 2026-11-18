@@ -3,13 +3,13 @@ import { createPlexAuth, plexClientId } from "./plex-auth.mjs";
 import { plexDownloads } from "./plex.mjs";
 import { rm, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
-import { openSharedMovie, openSharedMovieFile } from "./src/shared-media.mjs";
+import { openSharedMovie, openSharedMovieFile } from "./server/shared-media.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
-import { normalizeDelay } from "./public/sync.mjs";
+import { normalizeDelay } from "./web/sync.mjs";
 import { join as joinPath } from "node:path";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell, safeStorage } from "electron";
 import { networkInterfaces } from "node:os";
-import { createApp } from "./src/server.mjs";
+import { createApp } from "./server/server.mjs";
 import { parseHostInvite } from "./host-address.mjs";
 import { networkFolder } from "./network-share.mjs";
 
@@ -409,7 +409,7 @@ ipcMain.handle("backseat:timing", (event, value) => {
 });
 function openHelp(topic = "") {
   if (helpWindow && !helpWindow.isDestroyed()) {
-    if (topic) void helpWindow.loadFile(joinPath(app.getAppPath(), "public", "help.html"), { hash: topic });
+    if (topic) void helpWindow.loadFile(joinPath(app.getAppPath(), "web", "help.html"), { hash: topic });
     helpWindow.focus();
     return;
   }
@@ -425,7 +425,7 @@ function openHelp(topic = "") {
   guide.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   guide.webContents.on("will-navigate", (event) => event.preventDefault());
   guide.on("closed", () => { helpWindow = undefined; });
-  void guide.loadFile(joinPath(app.getAppPath(), "public", "help.html"), { hash: topic });
+  void guide.loadFile(joinPath(app.getAppPath(), "web", "help.html"), { hash: topic });
 }
 async function openApp() {
   window = new BrowserWindow({

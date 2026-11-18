@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCoordinator } from "../src/coordinator.mjs";
+import { createCoordinator } from "../server/coordinator.mjs";
 
 function screen(coordinator, hello) {
   const messages = [];

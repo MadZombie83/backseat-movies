@@ -1,4 +1,4 @@
-import { VERSION, validPosition } from "../public/sync.mjs";
+import { VERSION, validPosition } from "../web/sync.mjs";
 
 export class MessageError extends Error {}
 

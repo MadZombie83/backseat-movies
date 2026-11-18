@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "node:crypto";
-import { VERSION, targetTime } from "../public/sync.mjs";
+import { VERSION, targetTime } from "../web/sync.mjs";
 import { MessageError, parseClientMessage } from "./protocol.mjs";
 
 // The transport owns framing and liveness. The coordinator owns session state.

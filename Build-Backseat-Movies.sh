@@ -42,22 +42,25 @@ if [[ "$choice" != android && "$choice" != 3 ]] && [[ "$choice" != tizen && "$ch
   exit 1
 fi
 version="$(node -p 'require("./desktop/package.json").version')"
-android_version="$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" android-client/app/build.gradle)"
+android_version="$(sed -n "s/^[[:space:]]*versionName '\([^']*\)'.*/\1/p" android/app/build.gradle)"
 if [[ "$version" != "$android_version" || "$version" != "$(node -p 'require("./package.json").version')" ]]; then
   echo "The root, desktop and Android versions must match." >&2
   exit 1
 fi
-toolchain="${BACKSEAT_TOOLCHAIN:-$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/work/android-toolchain}"
+toolchain="${BACKSEAT_TOOLCHAIN:-$PWD/.tools/android-toolchain}"
+if [[ ! -d "$toolchain" && -z "${BACKSEAT_TOOLCHAIN:-}" ]]; then
+  toolchain="$HOME/Documents/Codex/2026-11-04/referenced-chatgpt-conversation-this-is-an/work/android-toolchain"
+fi
 export JAVA_HOME="${JAVA_HOME:-$toolchain/jdk17}"
 export ANDROID_HOME="${ANDROID_HOME:-$toolchain/sdk}"
 
 for target in "${targets[@]}"; do
   case "$target" in
     windows)
-      bash desktop/scripts/build-windows.sh --check ;;
+      bash windows/build.sh --check ;;
     linux)
       echo "Linux: OK (npm)" ;;
-    tizen) bash tizen-client/build.sh --check ;;
+    tizen) bash tizen/build.sh --check ;;
     android)
       if [[ ! -x "$JAVA_HOME/bin/javac" || "$("$JAVA_HOME/bin/javac" -version 2>&1)" != 'javac 17.'* ||
             ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
@@ -73,10 +76,11 @@ if $check; then
 fi
 
 commit="$(bash scripts/source-commit.sh)"
-release_dir="$PWD/releases/v$version"
+release_dir="$PWD/release"
 mkdir -p -- "$release_dir"
-out="$(mktemp -d "$release_dir/build-XXXXXX")"
-scratch="$(mktemp -d "$release_dir/.packaging-XXXXXX")"
+out="$release_dir"
+mkdir -p .temp
+scratch="$(mktemp -d "$PWD/.temp/packaging-XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 assets=()
 shopt -s nullglob
@@ -92,30 +96,33 @@ for target in "${targets[@]}"; do
       candidates=("$scratch"/windows/*-Setup.exe)
       name="Backseat-Movies-$version-Windows-x64-Setup.exe" ;;
     linux)
-      CSC_IDENTITY_AUTO_DISCOVERY=false npm --prefix desktop run dist:linux -- \
-        --x64 --publish never "-c.directories.output=$scratch/linux"
+      bash linux/build.sh "$scratch/linux"
       candidates=("$scratch"/linux/*.AppImage)
       name="Backseat-Movies-$version-Linux-x86_64.AppImage" ;;
     tizen)
-      bash tizen-client/build.sh "$scratch/tizen"
+      bash tizen/build.sh "$scratch/tizen"
       candidates=("$scratch"/tizen/*.wgt)
       name="Backseat-Movies-$version-Samsung-Tizen.wgt" ;;
     android)
-      bash android-client/build-apk.sh
-      candidates=(android-client/app/build/outputs/apk/debug/app-debug.apk)
+      bash android/build-apk.sh
+      candidates=(android/app/build/outputs/apk/debug/app-debug.apk)
       name="Backseat-Movies-$version-Android.apk" ;;
   esac
   if (( ${#candidates[@]} != 1 )) || [[ ! -s "${candidates[0]}" ]]; then
     echo "Expected one completed $target installer." >&2
     exit 1
   fi
-  cp -p -- "${candidates[0]}" "$out/$name"
+  cp -p -- "${candidates[0]}" "$scratch/$name"
   assets+=("$name")
 done
 (
-  cd "$out"
+  cd "$scratch"
   sha256sum -- "${assets[@]}" > SHA256SUMS.txt
   sha256sum -c SHA256SUMS.txt
   printf '%s\n' "$commit" > SOURCE-COMMIT.txt
 )
+mkdir -p "$out"
+for asset in "${assets[@]}" SHA256SUMS.txt SOURCE-COMMIT.txt; do
+  mv -f -- "$scratch/$asset" "$out/$asset"
+done
 printf '\nCompleted v%s\n%s\n' "$version" "$out"

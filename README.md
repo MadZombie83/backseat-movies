@@ -8,6 +8,21 @@ Browser-first proof of concept for families watching their own video files on mu
 
 On desktop, choose **Host a movie** and select a local video. On Android, tap **Host local movie**. Both flows open a room and stream the selected movie to viewers. Join using the host address and room code or a shared room link. **Prepare this screen** authorizes sound on each device. The parent can start playback once the Devices row shows everyone ready. [Build and device test steps](docs/BUILD-COMMANDS.txt)
 
+## Project folder and packaging
+
+Use `/home/derrick/Backseat Movies` as the local project folder.
+The platform folders are `android/`, `tizen/`, `desktop/`, `windows/`,
+and `linux/`. Shared browser code is in `web/`, the room server is in
+`server/`, and desktop artwork is in `Assets/`.
+
+Completed packages are collected in `release/`. Temporary packaging
+files go in `.temp/`. Previous extracted versions are kept under
+`workspace/previous-versions/`.
+
+For Freebuff, use [FREEBUFF-BUILD-HANDOFF.txt](FREEBUFF-BUILD-HANDOFF.txt).
+Set `TIZEN_PROFILE=DerrickSamsungTV`, then use `npm run package:check`
+and `npm run package` to build all four formats.
+
 ## Samsung TV developer preview
 
 The Tizen viewer joins an existing Backseat Movies room using the host IP address, port, and room code. Target Tizen 6.5 or newer. Build the signed TV package with `bash Build-Backseat-Movies.sh tizen`. [TV setup and test guide](docs/TIZEN.md)

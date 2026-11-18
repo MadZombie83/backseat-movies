@@ -1,0 +1,71 @@
+BACKSEAT MOVIES — LOCAL PACKAGE BUILD HANDOFF
+
+Build the current Backseat Movies source in /home/derrick/Backseat Movies.
+The project is organized like Family Command Center. The source version
+is in package.json. Use this checkout and the committed lockfiles.
+
+Run these commands from a terminal:
+
+    cd "$HOME/Backseat Movies"
+    export TIZEN_PROFILE="DerrickSamsungTV"
+    npm ci
+    npm test
+    npm run package:check
+    npm run package
+
+The local builder produces Windows x64 Setup.exe, Linux x86_64 AppImage,
+Android/Fire OS APK, and a Samsung TV WGT signed with DerrickSamsungTV.
+It includes Tizen in "all" when TIZEN_PROFILE is set. Signing credentials
+are already registered in Tizen Studio on this computer.
+
+If a required tool is missing, report the exact failure and fix the
+local tool setup. Use the existing builder and pinned dependencies.
+The Windows build uses native NSIS on Kubuntu. The Android preview
+uses the existing debug signing identity. The Tizen package must use
+the registered Samsung TV profile.
+
+Put all finished packages directly in:
+    /home/derrick/Backseat Movies/release/
+
+Expected output names for this source version:
+    Backseat-Movies-1.0.17-preview-Windows-x64-Setup.exe
+    Backseat-Movies-1.0.17-preview-Linux-x86_64.AppImage
+    Backseat-Movies-1.0.17-preview-Android.apk
+    Backseat-Movies-1.0.17-preview-Samsung-Tizen.wgt
+    SHA256SUMS.txt
+    SOURCE-COMMIT.txt
+
+Verify before returning the packages:
+
+    cd "$HOME/Backseat Movies/release"
+    sha256sum -c SHA256SUMS.txt
+
+Verify the APK with the Android Build-Tools apksigner. Inspect the WGT
+for author-signature.xml and signature1.xml. Report the source commit,
+package sizes, checksum results and any warnings or failures.
+Hardware playback and physical Samsung TV installation need separate
+tests. Report exactly which checks you performed.
+
+This handoff authorizes local packaging of the existing source.
+Ask Derrick before changing application behavior, dependency versions,
+version numbers, signing identities, or publishing to GitHub.
+Keep passwords, Plex tokens, certificate private keys and media files
+out of packages and reports. GitHub Actions remain paused for packaging.
+
+WHERE THINGS ARE
+
+    android/     Android and Fire OS app and Gradle build
+    tizen/       Samsung TV viewer and WGT build
+    desktop/     Shared Electron app for Windows and Linux
+    windows/     Windows NSIS installer and native build script
+    linux/       Linux AppImage build script
+    web/         Browser/PWA player and offline assets
+    server/      Room coordinator, sync protocol and media endpoints
+    Assets/      Desktop branding and icons
+    scripts/     Source provenance and supporting tools
+    tests/       Automated protocol and playback tests
+    docs/        Build instructions, help and roadmap
+    release/     Completed installers, checksums and source commit
+    .temp/       Temporary packaging files
+    .tools/      Local toolchain links
+    workspace/   Previous versions and local working material

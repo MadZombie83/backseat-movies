@@ -8,10 +8,10 @@ files:
   - "**/*"
   - "!**/*.map"
 win:
-  icon: assets/icon.ico
+  icon: ../Assets/icon.ico
 linux:
   syncDesktopName: true
-  icon: assets/icon.png
+  icon: ../Assets/icon.png
   target: AppImage
   category: AudioVideo
   artifactName: "Backseat-Movies-${version}-Linux-${arch}.${ext}"

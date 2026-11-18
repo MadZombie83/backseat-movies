@@ -16,7 +16,7 @@ The APK hosts or joins a Backseat Movies room. Hosting uses Android's document p
 
 ## Build / test
 
-Open the `android-client` folder in Android Studio and let it sync the Gradle project (Android SDK 35, JDK 17, Gradle 8.14.6, Android Gradle Plugin 8.11.1). The Gradle wrapper JAR isn't checked in; a locally installed Gradle can generate it with `gradle wrapper --gradle-version 8.14.6`, or use Android Studio's local Gradle. Build the **debug** variant (Build > Build APK(s)). Alternatively, the separate GitHub Actions workflow uploads a debug APK for this branch after a successful CI build.
+Open the `android` folder in Android Studio and let it sync the Gradle project (Android SDK 35, JDK 17, Gradle 8.14.6, Android Gradle Plugin 8.11.1). The Gradle wrapper JAR isn't checked in; a locally installed Gradle can generate it with `gradle wrapper --gradle-version 8.14.6`, or use Android Studio's local Gradle. Build the **debug** variant (Build > Build APK(s)). Alternatively, the separate GitHub Actions workflow uploads a debug APK for this branch after a successful CI build.
 
 Follow the [build and device test instructions](../docs/BUILD-COMMANDS.txt). Start with a local H.264/AAC MP4 and test on a Galaxy and two Fire tablets without a laptop. Keep the host app visible during playback. To test joining a desktop host, enter its private network address and use the same pairing controls.
 
@@ -33,4 +33,4 @@ Android source compilation and JVM HTTP/WebSocket checks passed. The file picker
 
 ## Follow-up architecture
 
-Once the player is validated, the next **independent** milestone is Android-hosted coordination: port the authoritative room/session protocol from `src/server.mjs` into an Android local service, or embed a supported local runtime. That would remove the laptop requirement, but it is not part of this first APK. Keep the protocol test vectors and synchronization math shared with the browser/desktop versions rather than maintaining divergent behavior.
+Once the player is validated, the next **independent** milestone is Android-hosted coordination: port the authoritative room/session protocol from `server/server.mjs` into an Android local service, or embed a supported local runtime. That would remove the laptop requirement, but it is not part of this first APK. Keep the protocol test vectors and synchronization math shared with the browser/desktop versions rather than maintaining divergent behavior.

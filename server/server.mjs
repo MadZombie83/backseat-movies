@@ -31,7 +31,7 @@ const assets = new Map(
     "brand.png",
   ].map((f) => [
     "/" + f,
-    readFileSync(fileURLToPath(new URL("../public/" + f, import.meta.url))),
+    readFileSync(fileURLToPath(new URL("../web/" + f, import.meta.url))),
   ]),
 );
 const mime = {
