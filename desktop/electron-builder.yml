@@ -1,0 +1,22 @@
+appId: org.backseatmovies.desktop
+productName: Backseat Movies
+directories:
+  app: app
+  output: dist
+asar: true
+files:
+  - "**/*"
+  - "!**/*.map"
+win:
+  icon: assets/icon.ico
+  target: portable
+  artifactName: "Backseat-Movies-${version}-Windows-${arch}.${ext}"
+linux:
+  icon: assets/icon.png
+  target: AppImage
+  category: AudioVideo
+  artifactName: "Backseat-Movies-${version}-Linux-${arch}.${ext}"
+mac:
+  target: dmg
+  category: public.app-category.video
+  artifactName: "Backseat-Movies-${version}-macOS-${arch}.${ext}"

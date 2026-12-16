@@ -1,0 +1,52 @@
+name: Standalone desktop packaging (experimental)
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+      - 'src/**'
+      - 'public/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            command: dist:linux
+            label: Linux
+          - os: windows-2025
+            command: dist:windows
+            label: Windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Verify existing sync tests
+        run: npm ci && npm test
+      - name: Install desktop packager
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Syntax-check desktop files
+        working-directory: desktop
+        run: node --check main.mjs && node --check scripts/stage.mjs
+      - name: Build portable application
+        working-directory: desktop
+        run: npm run ${{ matrix.command }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backseat-movies-${{ matrix.label }}-experimental
+          path: desktop/dist/*
+          if-no-files-found: error
+          retention-days: 7

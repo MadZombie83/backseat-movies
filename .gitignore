@@ -3,3 +3,9 @@ node_modules/
 *.mp4
 *.webm
 .env
+
+# Standalone desktop build outputs
+desktop/app/
+desktop/dist/
+desktop/node_modules/
+desktop/package-lock.json
