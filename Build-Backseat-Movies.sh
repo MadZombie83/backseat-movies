@@ -75,6 +75,9 @@ if $check; then
   exit 0
 fi
 
+printf '\nScanning source tree for leaked credentials\n'
+node scripts/scan-release.mjs --tree
+
 commit="$(bash scripts/source-commit.sh)"
 release_dir="$PWD/release"
 mkdir -p -- "$release_dir"
@@ -121,6 +124,8 @@ done
   sha256sum -c SHA256SUMS.txt
   printf '%s\n' "$commit" > SOURCE-COMMIT.txt
 )
+printf '\nScanning built artifacts for leaked credentials\n'
+node scripts/scan-release.mjs --release "$scratch"
 mkdir -p "$out"
 for asset in "${assets[@]}" SHA256SUMS.txt SOURCE-COMMIT.txt; do
   mv -f -- "$scratch/$asset" "$out/$asset"
