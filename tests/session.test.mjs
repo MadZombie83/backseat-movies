@@ -55,10 +55,35 @@ test("pair, enforce parent/ready/media/capacity, buffer, rejoin and validate", a
   a.send({ type: "command", action: "play", position: 20 });
   const playing = await b.wait((m) => m.type === "state" && m.state.playing);
   assert.equal(playing.state.position, 20);
+  // Children cannot stop or seek the room, even if they forge a command.
+  b.send({ type: "command", action: "stop" });
+  assert.match((await b.wait((m) => m.type === "error")).message, /parent/);
+  a.send({ type: "command", action: "seek", position: 25 });
+  const skipped = await b.wait(
+    (m) => m.type === "state" && m.state.seq > playing.state.seq,
+  );
+  assert.equal(skipped.state.playing, true);
+  assert.equal(skipped.state.position, 25);
+  a.send({ type: "command", action: "stop" });
+  const stopped = await b.wait(
+    (m) => m.type === "state" && m.state.seq > skipped.state.seq,
+  );
+  assert.equal(stopped.state.position, 0);
+  assert.equal(stopped.state.playing, false);
+  assert.equal(stopped.state.reason, "stop");
+  assert.ok(stopped.players.every((p) => p.ready), "Stop preserves preparation");
+  a.send({ type: "command", action: "play", position: 0 });
+  const restarted = await b.wait(
+    (m) =>
+      m.type === "state" &&
+      m.state.seq > stopped.state.seq &&
+      m.state.playing,
+  );
+  assert.equal(restarted.state.position, 0);
   b.send({ type: "buffer" });
   const paused = await a.wait(
     (m) =>
-      m.type === "state" && m.state.seq > playing.state.seq && !m.state.playing,
+      m.type === "state" && m.state.seq > restarted.state.seq && !m.state.playing,
   );
   assert.match(paused.state.reason, /buffering/);
   b.ws.close();

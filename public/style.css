@@ -153,6 +153,15 @@ summary {
 .screen {
   position: relative;
 }
+.transportbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.transportbar button {
+  margin: 0;
+}
 .fullscreenbar {
   display: none;
 }
@@ -179,6 +188,10 @@ summary {
   gap: 8px;
   padding: 10px;
   background: linear-gradient(#000b, transparent);
+}
+.screen.is-fullscreen .fullscreenbar button {
+  margin: 0;
+  padding: 10px 12px;
 }
 .check {
   display: flex;

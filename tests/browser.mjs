@@ -136,6 +136,7 @@ try {
   await b.locator("#fullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement?.id === "screen");
   assert.equal(await b.locator("#fsPlay").isVisible(), false);
+  assert.equal(await b.locator("#fsStop").isVisible(), false);
   await b.locator("#exitFullscreen").click();
   await b.waitForFunction(() => document.fullscreenElement === null);
   await b.locator("#keepAwake").uncheck();
@@ -158,6 +159,9 @@ try {
     () => document.querySelector("#players").children.length === 2,
   );
   console.log("Paired");
+  assert.equal(await b.locator("#rewind").isDisabled(), true);
+  assert.equal(await b.locator("#fastForward").isDisabled(), true);
+  assert.equal(await b.locator("#stop").isDisabled(), true);
   for (const p of pages) await p.locator("#prepare").click();
   console.log("Prepared");
   await a.waitForFunction(() =>
@@ -201,6 +205,40 @@ try {
   await a.locator("#exitFullscreen").click();
   await a.waitForFunction(() => document.fullscreenElement === null);
   console.log("Parent fullscreen controls coordinate both screens");
+  // Transport controls operate on the room timeline, not each local clock.
+  await a.locator("#pause").click();
+  for (const page of pages)
+    await page.waitForFunction(() => document.querySelector("video").paused);
+  const beforeSkip = await a.locator("video").evaluate((v) => v.currentTime);
+  await a.locator("#fastForward").click();
+  for (const page of pages)
+    await page.waitForFunction(
+      (at) => Math.abs(document.querySelector("video").currentTime - (at + 10)) < 0.3,
+      beforeSkip,
+    );
+  await a.locator("#rewind").click();
+  for (const page of pages)
+    await page.waitForFunction(
+      (at) => Math.abs(document.querySelector("video").currentTime - at) < 0.3,
+      beforeSkip,
+    );
+  // A negative per-screen offset must not leave that screen 235 ms into
+  // the movie when the parent presses Stop.
+  await b.getByText("Fine-tune this screen", { exact: true }).click();
+  await b.locator("#timing").fill("-235");
+  await b.locator("#timing").dispatchEvent("input");
+  await a.locator("#stop").click();
+  for (const page of pages)
+    await page.waitForFunction(() => {
+      const v = document.querySelector("video");
+      return v.paused && v.currentTime === 0;
+    });
+  assert.match(await a.locator("#players").innerText(), /prepared/);
+  await b.locator("#timingReset").click();
+  await a.locator("#play").click();
+  for (const page of pages)
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+  console.log("Parent rewind/forward and atomic stop preserve preparation and per-screen offsets");
 
   await b.locator("#prepare").click();
   assert.equal(await b.locator("video").evaluate((v) => v.paused), false);

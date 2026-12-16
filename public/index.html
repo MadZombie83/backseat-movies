@@ -38,10 +38,13 @@
             aria-live="off"
             >00:00:00 / --:--:--</output
           >
-          <div class="fullscreenbar">
+          <div class="fullscreenbar" role="group" aria-label="Fullscreen parent playback controls">
             <button id="exitFullscreen">Exit fullscreen</button>
-            <button id="fsPlay" hidden disabled>Play together</button>
-            <button id="fsPause" hidden disabled>Pause everyone</button>
+            <button id="fsRewind" hidden disabled aria-label="Rewind all screens 10 seconds">−10s</button>
+            <button id="fsPlay" hidden disabled>Play</button>
+            <button id="fsPause" hidden disabled>Pause</button>
+            <button id="fsStop" hidden disabled>Stop</button>
+            <button id="fsForward" hidden disabled aria-label="Fast-forward all screens 10 seconds">+10s</button>
           </div>
         </div>
         <button id="prepare">Prepare this screen</button>
@@ -124,11 +127,16 @@
       </section>
       <section>
         <h2>3 · Watch together</h2>
-        <p>Parent controls unlock on the screen that starts the session.</p>
-        <button id="play" disabled>Play together</button
-        ><button id="pause" disabled>Pause everyone</button
-        ><label
-          >Jump to seconds
+        <p>Parent controls unlock on the screen that starts the session. All transport actions affect every player.</p>
+        <div class="transportbar" role="group" aria-label="Parent playback controls">
+          <button id="rewind" disabled aria-label="Rewind all screens 10 seconds">−10 seconds</button>
+          <button id="play" disabled>Play together</button>
+          <button id="pause" disabled>Pause everyone</button>
+          <button id="stop" disabled>Stop &amp; reset</button>
+          <button id="fastForward" disabled aria-label="Fast-forward all screens 10 seconds">+10 seconds</button>
+        </div>
+        <p>Stop pauses all screens at 00:00 without disconnecting or clearing your movie selection.</p>
+        <label>Jump to seconds
           <input id="position" type="number" min="0" value="0" /></label
         ><button id="seek" disabled>Seek together</button>
         <p id="sync">Waiting for session</p>

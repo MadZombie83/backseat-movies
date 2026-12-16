@@ -1,0 +1,34 @@
+name: Verify parent transport controls
+
+on:
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'src/**'
+      - 'tests/**'
+      - '.github/workflows/parent-transport.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Install browser test prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Test synchronized browser controls
+        run: node tests/browser.mjs
