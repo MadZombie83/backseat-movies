@@ -17,6 +17,10 @@ const assets = new Map(
     "sw.js",
     "manifest.webmanifest",
     "icon.svg",
+    "icons/icon-192.png",
+    "icons/icon-512.png",
+    "icons/brand-logo.png",
+    "icons/splash-1280x720.png",
   ].map((f) => [
     "/" + f,
     readFileSync(fileURLToPath(new URL("../public/" + f, import.meta.url))),
@@ -29,6 +33,7 @@ const mime = {
   css: "text/css",
   webmanifest: "application/manifest+json",
   svg: "image/svg+xml",
+  png: "image/png",
 };
 export function createApp({ now = () => performance.now() } = {}) {
   const rooms = new Map();
