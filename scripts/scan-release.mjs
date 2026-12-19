@@ -73,7 +73,7 @@ const LEGACY_FIXTURE_BLOBS = new Set([
 const findings = [];
 const allowed = [];
 const reportedPathFindings = new Set();
-const stats = { files: 0, bytes: 0, historyBlobs: 0, historySkipped: 0 };
+const stats = { files: 0, bytes: 0, historyBlobs: 0, historyMessages: 0 };
 
 const CREDENTIAL_NAME_RES = [
   /^\.env(?:rc)?(?:\..*)?$/i,
@@ -91,7 +91,7 @@ const CREDENTIAL_NAME_RES = [
 ];
 
 const MEDIA_RE =
-  /\.(?:mp4|m4v|mkv|avi|mov|webm|mpg|mpeg|mp3|m4a|aac|flac|wav|ogg|opus|srt|vtt|ass|ssa|m3u8|m4s|m3u)$/i;
+  /\.(?:mp4|m4v|mkv|avi|mov|webm|mpg|mpeg|m2ts|mp3|m4a|aac|flac|wav|ogg|opus|srt|vtt|ass|ssa|m3u8|m4s|m3u)$/i;
 
 const CONTAINER_RE =
   /\.(?:apk|wgt|zip|7z|asar|exe|appimage|dmg|deb|rpm)$/i;
@@ -203,6 +203,22 @@ function checkPath(rel, label) {
 
 function isBinary(buffer) {
   return buffer.subarray(0, 8192).includes(0);
+}
+
+// A .ts file is usually TypeScript source, so flag it only when the bytes look
+// like an MPEG transport stream: sync byte 0x47 every 188 bytes for 5 packets.
+function isMpegTs(buffer) {
+  if (buffer.length < 188 * 5) return false;
+  const limit = Math.min(buffer.length - 188 * 4, 188 * 8);
+  for (let start = 0; start < limit; start += 1) {
+    if (buffer[start] !== 0x47) continue;
+    let packets = 1;
+    while (packets < 5 && buffer[start + packets * 188] === 0x47) {
+      packets += 1;
+    }
+    if (packets === 5) return true;
+  }
+  return false;
 }
 
 function isVendor(rel) {
@@ -487,6 +503,9 @@ function scanBuffer(buffer, rel, label) {
   stats.files += 1;
   stats.bytes += buffer.length;
   checkPath(rel, label);
+  if (/\.ts$/i.test(fileName(rel)) && isMpegTs(buffer)) {
+    addFinding(label, "stray media file", "MPEG transport stream");
+  }
   scanPrivateKeys(buffer, label);
   if (isContainer(rel) || isVendor(rel)) return;
   if (isBinary(buffer)) {
@@ -724,6 +743,37 @@ function walkNames(dir) {
   }
 }
 
+function scanHistoryMessages() {
+  const scanMessage = (label, message) => {
+    if (!message.trim()) return;
+    stats.historyMessages += 1;
+    scanPrivateKeys(Buffer.from(message, "utf8"), label);
+    scanText(message, "", label);
+  };
+  const log = run("git", ["log", "--all", "--format=%H%x00%B%x00"]);
+  const commits = log.split("\0");
+  for (let index = 0; index + 1 < commits.length; index += 2) {
+    const hash = commits[index].trim();
+    if (hash) {
+      scanMessage(`commit ${hash.slice(0, 12)} message`, commits[index + 1]);
+    }
+  }
+  // Each tag record must end in NUL as well: for-each-ref separates records
+  // with a newline, so a missing trailing NUL glues "tag" onto the next record.
+  const tags = run("git", [
+    "for-each-ref",
+    "refs/tags",
+    "--format=%(objecttype)%00%(objectname)%00%(contents)%00",
+  ]);
+  const tagParts = tags.split("\0");
+  for (let index = 0; index + 2 < tagParts.length; index += 3) {
+    const type = tagParts[index].trim();
+    const oid = tagParts[index + 1].trim();
+    if (type !== "tag" || !oid) continue;
+    scanMessage(`tag ${oid.slice(0, 12)} message`, tagParts[index + 2]);
+  }
+}
+
 function scanHistory() {
   if (!hasGitWorkTree()) {
     throw new Error("git history scan requires a git checkout");
@@ -758,8 +808,9 @@ function scanHistory() {
       paths.find(Boolean) ||
       "(no path)";
     if (size > MAX_HISTORY_BLOB) {
-      stats.historySkipped += 1;
-      continue;
+      throw new Error(
+        `history blob ${oid.slice(0, 12)} (${rel}) is ${(size / 1048576).toFixed(1)} MiB, over the ${MAX_HISTORY_BLOB / 1048576} MiB scan limit; refusing to skip it`,
+      );
     }
     const label = `${normalizeRel(rel)} [blob ${oid.slice(0, 12)}]`;
     if (LEGACY_FIXTURE_BLOBS.has(oid)) {
@@ -777,6 +828,7 @@ function scanHistory() {
     stats.historyBlobs += 1;
     scanBuffer(buffer, rel, label);
   }
+  scanHistoryMessages();
 }
 
 function printReport() {
@@ -807,7 +859,9 @@ function printReport() {
     `\nScanned ${stats.files} file(s), ${(stats.bytes / 1048576).toFixed(1)} MiB` +
       (stats.historyBlobs
         ? `; ${stats.historyBlobs} history blob(s)` +
-          (stats.historySkipped ? `, ${stats.historySkipped} skipped (>128 MiB)` : "")
+          (stats.historyMessages
+            ? `, ${stats.historyMessages} commit/tag message(s)`
+            : "")
         : "") +
       ".",
   );
@@ -829,14 +883,16 @@ function printHelp() {
 Modes:
   --release [dir]   scan release artifacts (default: release/)
   --tree            scan tracked, untracked and stray working-tree files
-  --history         scan every unique blob in git history (all refs)
+  --history         scan every blob, commit message and tag message (all refs)
   --help            show this help
 
 With no mode, --release is used. Modes can be combined.
 
 The scan fails on Plex token values, password/secret/API-key literals,
 private-key PEMs, hardcoded server addresses, .env/credential files and
-audio/video/subtitle/playlist files. Matched values are never printed.
+audio/video/subtitle/playlist files, including MPEG-TS files named .ts.
+Matched values are never printed. History blobs over 128 MiB fail the scan
+instead of being skipped.
 
 Narrow allowlist: the Netty example.com test key bundled in the Android
 classes.dex, two RFC1918 documentation example IPs, and three test-only

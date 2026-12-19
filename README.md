@@ -21,7 +21,12 @@ files go in `.temp/`. Previous extracted versions are kept under
 
 For Freebuff, use [FREEBUFF-BUILD-HANDOFF.txt](FREEBUFF-BUILD-HANDOFF.txt).
 Set `TIZEN_PROFILE=DerrickSamsungTV`, then use `npm run package:check`
-and `npm run package` to build all four formats.
+and `npm run package` to build all four formats. The builder scans the
+source tree, git history and staged packages for leaked credentials and
+stray media before it writes to `release/`. Run `npm run scan` for the
+working tree and git history, and `npm run scan:release` for built
+packages. The separate modes are `npm run scan:tree` and
+`npm run scan:history`.
 
 ## Samsung TV developer preview
 

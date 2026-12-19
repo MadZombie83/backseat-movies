@@ -77,6 +77,10 @@ fi
 
 printf '\nScanning source tree for leaked credentials\n'
 node scripts/scan-release.mjs --tree
+if [[ ! -f SOURCE-COMMIT.txt ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  printf '\nScanning git history for leaked credentials\n'
+  node scripts/scan-release.mjs --history
+fi
 
 commit="$(bash scripts/source-commit.sh)"
 release_dir="$PWD/release"

@@ -12,6 +12,7 @@
     "test:tizen": "node tests/tizen-browser.mjs",
     "package": "bash Build-Backseat-Movies.sh all",
     "package:check": "bash Build-Backseat-Movies.sh all --check",
+    "scan": "node scripts/scan-release.mjs --tree --history",
     "scan:release": "node scripts/scan-release.mjs --release",
     "scan:tree": "node scripts/scan-release.mjs --tree",
     "scan:history": "node scripts/scan-release.mjs --history",
