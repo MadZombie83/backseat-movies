@@ -1,0 +1,38 @@
+PROPRIETARY SOURCE-AVAILABLE LICENSE
+
+Copyright (c) 2026 Derrick (GitHub: MadZombie83). All rights reserved.
+
+Backseat Movies is proprietary software. The source code, documentation,
+build scripts, and release packages (the "Software") are owned by the
+copyright holder.
+
+This is not an open source license. The source code is published so people
+can view it and evaluate it.
+
+You may:
+- view the source code and documentation online;
+- download and run the official release packages for personal,
+  non-commercial testing;
+- share links to this repository and to the official release page.
+
+Without written permission from the copyright holder, you may not:
+- copy or modify the source code or documentation, or make derivative works;
+- redistribute, publish, sublicense, sell, rent, or otherwise make the
+  Software available to a third party;
+- use the Software for commercial purposes;
+- use the Software to build or operate a competing product or service;
+- remove or change any copyright, license, or proprietary notice.
+
+Third-party components used by the Software remain under their own licenses.
+See docs/THIRD-PARTY.md. Those terms apply to those components only. Nothing
+in this license grants rights to the original Backseat Movies code beyond
+what is stated above.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY
+ARISING FROM THE SOFTWARE OR ITS USE.
+
+For permission requests, contact the owner through
+https://github.com/MadZombie83.
