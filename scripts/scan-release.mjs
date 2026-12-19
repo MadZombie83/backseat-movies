@@ -47,6 +47,29 @@ const TEST_FIXTURE_HASHES = new Set([
   "f1dd9a01de2829f106731395e389bbfe42a725937026ccff3853b899ef164bb6",
 ]);
 
+// Historical versions of test files and the README that exist only on old
+// feature branches, not on main or any release tag. Each one was reviewed and
+// holds only harmless test/documentation data: private or example addresses
+// (192.168.x.x, 8.8.8.8), fake test tokens (server-secret, user:pass), and the
+// "your-plex-token" README placeholder. Pinned by exact git blob hash so any
+// different content at the same path still fails the scan.
+const LEGACY_FIXTURE_BLOBS = new Set([
+  "9f35854cfa08a0d9960acc857006d3190ea6eb06",
+  "8636fd502d13eea119954bea90524a6c63d5dddb",
+  "0322511552158fc716424347726d6ee386e6dc58",
+  "41ac559b1daa1ab69289b87a31eea33fc2597234",
+  "3cf969c78ef0b92d85c5746a531beaa98cb40d6f",
+  "6621ec3565c4213b22a5e8114b3d5f6deb58b189",
+  "6f0fcbd27261fd4e1d387a483f6ec6d11541df0f",
+  "db51c754e661e43d385d479464ce01c1a8267a61",
+  "0935542d6b1b9a785e3ef7c76da685a68840c538",
+  "6490b661d96fa65bba54b6d15e2acf0958077119",
+  "c094ff76e000b5f172dc188fc4c485fdfa6a4e9b",
+  "145dd3a576047d46e377206ab5d639b6d67e636a",
+  "41cd710dc804c3a7b88662f8f26b04ce5cd675e0",
+  "3d98f4470a56c1ba43b19f2f002e70da8c4632cd",
+]);
+
 const findings = [];
 const allowed = [];
 const reportedPathFindings = new Set();
@@ -738,16 +761,21 @@ function scanHistory() {
       stats.historySkipped += 1;
       continue;
     }
+    const label = `${normalizeRel(rel)} [blob ${oid.slice(0, 12)}]`;
+    if (LEGACY_FIXTURE_BLOBS.has(oid)) {
+      addAllowed(
+        label,
+        "legacy test/documentation fixture",
+        "old branch history blob",
+      );
+      continue;
+    }
     const buffer = run("git", ["cat-file", "blob", oid], {
       encoding: null,
       maxBuffer: size + 1024 * 1024,
     });
     stats.historyBlobs += 1;
-    scanBuffer(
-      buffer,
-      rel,
-      `${normalizeRel(rel)} [blob ${oid.slice(0, 12)}]`,
-    );
+    scanBuffer(buffer, rel, label);
   }
 }
 
