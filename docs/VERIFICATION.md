@@ -55,3 +55,11 @@ User reports the tablets timed out again during fullscreen viewing. The film sce
 Added an explicit, optional NoSleep.js 0.12.0 video fallback for eligible Android/Fire browsers without native wake lock. The new button requires a local tap after preparation. The helper uses embedded local media and releases on opt-out or session/page lifecycle changes. No changes were made to clock synchronization or calibration.
 
 Validation: 12 Node tests pass, including unknown/hour/seek movie-time formatting and fallback release/interruption. Browser checks actually play the unmodified NoSleep helper video alongside a generated movie, verify opt-out/re-enable and fullscreen counter visibility, and run the existing calibration, pause/seek, recovery, signaling and offline tests. For that test the browser uses an Android user agent and removes its native wake-lock property; this is feature simulation on desktop Chrome, not a Fire device test or a physical sleep test. Actual Fire sleep prevention and decoder/battery impact remain unverified.
+
+## Follow-up: dependency advisory updates (2026-12-20)
+
+Reviewed the 27 open Dependabot alerts on the default branch and updated the safe, non-breaking packages. `ws` is pinned to 8.23.4 in the root and desktop manifests, desktop staging now reads that pin from `desktop/package.json`, and the desktop lockfile resolves `cross-spawn` 7.1.2 and `tar` 7.5.24. This closed 6 alerts: the critical and two high `cross-spawn` alerts, both high `ws` alerts, and the high `tar` alert fixed in 7.5.24.
+
+21 alerts remain open (18 `tar`, 2 `minimatch`, 1 `glob`). All are development-only transitive dependencies of the electron-builder toolchain, and no patched version exists inside the current dependency ranges. `tar` 8, `minimatch` 11 and `glob` 14 are major upgrades that break current consumers (`node-gyp` 12 streams into `tar.extract`, and `@electron/asar` 3.4.1 and `rimraf` 2.6.3 use callback-based `glob` 7), while electron-builder 26.18.0 still declares the older ranges. Review again when electron-builder updates these dependencies.
+
+Verification: `npm test` passes 37/37; `npm run scan:tree` reports no blocking findings; `npm ci` in `desktop/`, `npm run stage` and a Linux `electron-builder --linux dir` package build succeeded; the staged app reports `ws` 8.23.4. `main`, tags and releases were not changed.
