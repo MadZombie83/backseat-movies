@@ -32,7 +32,7 @@ writeFileSync(
     description: "Offline-first synchronized family movie player",
     type: "module",
     main: "main.mjs",
-    dependencies: { ws: "8.22.1" }
+    dependencies: { ws: meta.dependencies.ws }
   }, null, 2) + "\n"
 );
 console.log("Staged self-contained desktop app at " + output);
