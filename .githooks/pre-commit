@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Chezburber Studios pre-commit hook: blocks staged secrets with Gitleaks.
+# Install with: bash scripts/security/install-hooks.sh
+# Bypass is not permitted for real findings. Use `git commit --no-verify` only
+# for an emergency and record the reason in the findings register afterwards.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+if [ ! -f "$root/scripts/security/run-gitleaks.sh" ]; then
+  echo "pre-commit: scripts/security/run-gitleaks.sh is missing. Restore the security toolkit before committing." >&2
+  exit 1
+fi
+exec bash "$root/scripts/security/run-gitleaks.sh" --staged

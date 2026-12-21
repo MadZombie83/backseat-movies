@@ -1,0 +1,25 @@
+# Security findings register — backseat-movies 1.0.17-preview
+
+Generated: 2026-12-21. Source of truth: `docs/security/findings-register.json` in the shared
+`chezburber-security` repository (rendered per repository by `scripts/security/render-registers.mjs`).
+
+Open + closed findings: 9 (1 high, 2 medium, 6 low).
+
+Rules: reports contain only code locations and synthetic data. Credentials, tokens, personal
+data and household data are redacted. A false positive needs evidence. A legitimate finding is
+never suppressed to pass a check; fix it, or record an approved risk assessment under
+`docs/security/risk-assessments/` for a release-gate exception.
+
+| ID | Severity | Tool | Location | Title | Status | Remediation | Verification result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SEC-BSM-001 | high | OSV-Scanner 2.8.0 | desktop/package-lock.json -> node_modules/tar@7.5.24 (devDependency toolchain) | 22 known vulnerabilities in tar@7.5.24 (dev-only electron-builder toolchain), max CVSS 7.2 | open | Update electron-builder when it allows tar 8/minimatch 11/glob 14; keep the dev-only packaging toolchain out of shipped runtime; re-run OSV-Scanner after the update. | Open. Verified with OSV-Scanner 2.8.0 on 2026-12-21. docs/VERIFICATION.md records 18 open Dependabot tar alerts and no patched version inside electron-builder 26.18.0 ranges. Release gate blocks until fixed or an approved risk assessment exists. |
+| SEC-BSM-002 | medium | OSV-Scanner 2.8.0 | desktop/package-lock.json -> node_modules/@electron/universal/node_modules/minimatch@9.0.9 and node_modules/minimatch@10.2.6 | Known vulnerabilities in minimatch@9.0.9 and minimatch@10.2.6 (dev-only toolchain), max CVSS 6.9 | open | Update electron-builder toolchain; use npm overrides only after the consumers support minimatch 11. | Open. Verified with OSV-Scanner 2.8.0 on 2026-12-21. |
+| SEC-BSM-003 | medium | OSV-Scanner 2.8.0 | desktop/package-lock.json -> node_modules/app-builder-lib/node_modules/semver@7.7.4 | ReDoS in semver@7.7.4 (dev-only toolchain), CVSS 6.2 | open | Update electron-builder toolchain so it resolves a patched semver release. | Open. Verified with OSV-Scanner 2.8.0 on 2026-12-21. |
+| SEC-BSM-004 | low | Semgrep CE 1.190.0 | .github/workflows/ci.yml:26,29 | GitHub Actions used mutable tags in .github/workflows/ci.yml | fixed | Pin actions/checkout and actions/setup-node to full commit SHAs from docs/security/tool-versions.lock. | Fixed 2026-12-21: checkout pinned to 3d3c42e5aac5ba805825da76410c181273ba90b1 (v7.0.1) and setup-node to 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce (v7.2.0); Semgrep CE 1.190.0 re-run no longer reports the rule. Cross-agent review pending before merge. |
+| SEC-BSM-005 | low | Semgrep CE 1.190.0 | android/app/src/main/java/com/backseatmovies/player/LocalHost.java:172 | Insecure WebSocket (ws://) connection on local network | open | Keep the trusted-LAN boundary documented; use WSS through the existing TLS_CERT/TLS_KEY server option where available and show it in the UI; review cleartext traffic policy. | Open. Flagged by Semgrep CE 1.190.0 on 2026-12-21; README Boundaries documents trusted private LAN use. Not a release blocker (low). |
+| SEC-BSM-006 | low | Semgrep CE 1.190.0 | web/app.mjs:924 | Message listener accepts timing MessagePort without checking sender origin | open | Check event.origin and event.source against the expected same-origin/parent frame before accepting the timing port; add a regression test. | Open. Flagged by Semgrep CE 1.190.0 on 2026-12-21. |
+| SEC-BSM-007 | low | Semgrep CE 1.190.0 | web/app.mjs:1013,1049 | postMessage to parent window uses wildcard target origin | open | Send constant TV-ready/back signals to an explicit trusted parent origin instead of '*'; the launcher already checks the sender, so mirror that check on the sender side. | Open. Flagged by Semgrep CE 1.190.0 on 2026-12-21. Messages contain only fixed strings (no user data). |
+| SEC-BSM-008 | low | Semgrep CE 1.190.0 | android/app/src/main/AndroidManifest.xml:18 | Exported Android activity (launcher entry) | false-positive | None; keep exported=true only on the launcher activity. Review any new exported component.<br>Evidence: AndroidManifest.xml lines 18-26: MainActivity has android:exported="true" and an intent-filter with android.intent.action.MAIN and android.intent.category.LAUNCHER. | No code change. Evidence: MainActivity carries the MAIN/LAUNCHER intent filter; Android 12+ requires exported=true for the launcher entry. |
+| SEC-BSM-009 | low | OSV-Scanner 2.8.0 coverage review | android/app/build.gradle (netty-codec-http 4.1.140.Final, netty-handler 4.1.140.Final, zxing core 3.5.3) | OSV-Scanner coverage gap: Android Gradle dependencies have no lockfile | open | Enable Gradle dependency locking or generate a Gradle lockfile and add a CI step that produces it so OSV-Scanner can check Android dependencies; Dependabot covers update PRs in the meantime. | Open. OSV-Scanner 2.8.0 scanned desktop/package-lock.json only on 2026-12-21 (no Gradle lockfile present). |
+
+Automated scanning and this register are not an independent third-party security certification.
