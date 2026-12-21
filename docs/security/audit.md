@@ -73,7 +73,7 @@
 | Gitleaks 8.30.1 (history + tree + pre-commit) | CI + local + hook | CI + local + hook | CI + local + hook | CI + local + hook | CI + local + hook |
 | OSV-Scanner 2.8.0 (lockfiles) | CI + local (npm locks) | CI + local, coverage gap NuGet/Gradle (SEC-CAR-014) | CI + local (npm lock), coverage gap Gradle (SEC-DIS-004) | CI + local (npm lock) | CI + local (npm lock) |
 | Trivy 0.77.0 | CI + local config/fs scan; image mode not applicable | CI + local config/fs scan | CI + local config/fs scan | CI + local config/fs scan | CI + local config/fs scan |
-| OWASP ZAP 2.17.1 (pinned image digest) | CI baseline (loopback), local script | CI baseline (loopback, command untested), local script | CI baseline (loopback Vite dev server), local script | CI baseline (loopback), local script | CI baseline (loopback), local script |
+| OWASP ZAP 2.17.1 (pinned image digest) | CI baseline (loopback), local script | CI baseline (loopback), local script | CI baseline (loopback, production preview build), local script | CI baseline (loopback), local script | CI baseline (loopback), local script |
 | Dependabot (`dependabot.yml` per repo) | npm (`/`, `/desktop`), gradle, github-actions | nuget (server, tray, tests), gradle, github-actions | npm, gradle (android, speech-probe), github-actions | npm (`family-command-center`), github-actions | npm, github-actions |
 | Fuzz / property tests | fast-check 5.0.1 — `tests/fuzz/protocol.fuzz.test.mjs` | Hypothesis 6.177.1 — `home-library-native/tests/fuzz/release_version_fuzz.py` | fast-check 5.0.1 — `tests/fuzz/pairing.fuzz.test.mjs` | fast-check 5.0.1 — `tests/fuzz/outbound.fuzz.test.ts` | fast-check 5.0.1 — `tests/fuzz/safety.fuzz.test.mjs` |
 | Test suite required check | existing `ci.yml` unit tests | `security.yml` .NET native tests job + existing suites | `security.yml` unit + fuzz job | `security.yml` typecheck + unit + fuzz job | existing `ci.yml` tests |
@@ -156,22 +156,22 @@ Notes:
   electron-builder ranges. The release gate blocks until the toolchain is
   updated or an approved risk assessment is stored in the repository; this
   audit did not approve one.
-- Local `run-all.sh` exits non-zero for both backseat-movies and Dishweaver
-  because OSV-Scanner reports any known vulnerability (including medium). The
-  release gate applies the severity rule from the brief: only verified
-  unresolved critical/high blocks.
+- Local `run-all.sh` exits non-zero for backseat-movies because OSV-Scanner
+  reports the open high finding SEC-BSM-001 (tar@7.5.24 in the dev-only
+  electron-builder toolchain). Dishweaver's medium semver finding (SEC-DIS-001)
+  was fixed with an npm override for semver 7.8.6 and re-scan reports no
+  issues. The release gate applies the severity rule from the brief: only
+  verified unresolved critical/high blocks.
 
 ## 6. Known limitations, exclusions and untested areas
 
-- **CI workflows were not executed on GitHub.** The local clones are not
-  pushed. The YAML (28 files) parses without errors, and every script used by
-  the workflows was executed locally, but the workflows themselves, the ZAP
-  jobs and the Carribrary/FCC/Dishweaver test jobs need a first run after the
-  shared repository is pushed.
+- **CI workflows were not executed locally.** See section 8 for the first
+  GitHub Actions runs and the follow-up fixes.
 - **OWASP ZAP was not executed locally** (no Docker daemon in the audit
   environment). The target guard, pinned image digest and scripts are in place.
-  The Carribrary ZAP start command (ports and `HOME_LIBRARY_DATA`) is not yet
-  tested and may need adjustment on the first CI run.
+  The first CI run verified the Carribrary start command (listener on
+  `http://127.0.0.1:5081/` with the temporary data directory). See section 8 for
+  the ZAP container networking and report-directory fixes.
 - **Semgrep registry rulesets are fetched at run time** (`p/default`,
   `p/owasp-top-ten`). The engine version is pinned, but the registry rule
   content is not content-pinned. Registry outages or rule changes can change

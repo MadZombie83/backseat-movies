@@ -102,7 +102,23 @@ if (args.includes('--stdin')) {
     if (after !== before) {
       changed += 1;
       if (check) console.log(`needs redaction: ${file}`);
-      else fs.writeFileSync(file, after);
+      else {
+        try {
+          fs.writeFileSync(file, after);
+        } catch (error) {
+          if (error.code !== 'EACCES' && error.code !== 'EPERM') throw error;
+          // The file can belong to another user (for example the ZAP container)
+          // in a directory we can write. Replace it through a temporary file.
+          const tmp = `${file}.redact-${process.pid}.tmp`;
+          try {
+            fs.writeFileSync(tmp, after);
+            fs.renameSync(tmp, file);
+          } catch (inner) {
+            fs.rmSync(tmp, { force: true });
+            throw inner;
+          }
+        }
+      }
     }
   }
   if (check && changed) process.exit(1);
