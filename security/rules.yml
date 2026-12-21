@@ -1,0 +1,16 @@
+rules:
+  - id: require-node-tls
+    languages: [javascript, typescript]
+    pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+    message: Restore certificate validation and use a trusted CA.
+    severity: ERROR
+  - id: require-dotnet-tls
+    languages: [csharp]
+    pattern: HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+    message: Restore default certificate validation.
+    severity: ERROR
+  - id: require-webview-tls
+    languages: [java, kotlin]
+    pattern: $HANDLER.proceed()
+    message: Review WebView SSL error handling and cancel invalid requests.
+    severity: WARNING
