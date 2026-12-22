@@ -19,7 +19,8 @@
     "windows:exe": "bash Build-Backseat-Movies.sh windows",
     "linux:build": "bash Build-Backseat-Movies.sh linux",
     "android:build": "bash Build-Backseat-Movies.sh android",
-    "tizen:build": "bash Build-Backseat-Movies.sh tizen"
+    "tizen:build": "bash Build-Backseat-Movies.sh tizen",
+    "fuzz": "node --test tests/fuzz/*.fuzz.test.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -28,6 +29,7 @@
     "ws": "8.23.4"
   },
   "devDependencies": {
+    "fast-check": "5.0.1",
     "playwright": "1.62.1"
   }
 }

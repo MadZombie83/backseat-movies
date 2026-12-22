@@ -1,0 +1,64 @@
+name: Security
+
+# Required pull request checks: Gitleaks, Semgrep CE, OSV-Scanner, Trivy and
+# OWASP ZAP baseline (loopback test server), plus the unit tests from ci.yml.
+# Reusable workflows live in MadZombie83/chezburber-security and are pinned to
+# a full commit SHA. Mark the jobs below as required status checks in branch
+# protection. See docs/security/assessment-1.0.17-preview.md.
+
+on:
+  push:
+    branches: [recovery/standalone-foundation, main]
+  pull_request:
+    branches: [recovery/standalone-foundation, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gitleaks:
+    uses: MadZombie83/chezburber-security/.github/workflows/reusable-gitleaks.yml@88fed667dfca00b82cb5af20c8eda03ccc373af1
+
+  semgrep:
+    uses: MadZombie83/chezburber-security/.github/workflows/reusable-semgrep.yml@88fed667dfca00b82cb5af20c8eda03ccc373af1
+
+  osv-scanner:
+    uses: MadZombie83/chezburber-security/.github/workflows/reusable-osv-scanner.yml@88fed667dfca00b82cb5af20c8eda03ccc373af1
+
+  trivy:
+    uses: MadZombie83/chezburber-security/.github/workflows/reusable-trivy.yml@88fed667dfca00b82cb5af20c8eda03ccc373af1
+
+  zap-baseline:
+    uses: MadZombie83/chezburber-security/.github/workflows/reusable-zap-baseline.yml@88fed667dfca00b82cb5af20c8eda03ccc373af1
+    with:
+      node-version: "22"
+      setup-command: "npm ci --omit=dev --ignore-scripts --no-audit --no-fund"
+      start-command: "HOST=127.0.0.1 PORT=8787 npm start"
+      target-url: "http://127.0.0.1:8787/"
+
+  release-gate:
+    name: Release gate
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [gitleaks, semgrep, osv-scanner, trivy, zap-baseline]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Evaluate release gate
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            node scripts/security/release-gate.mjs --require-report-for "${GITHUB_REF_NAME}"
+          else
+            node scripts/security/release-gate.mjs
+          fi

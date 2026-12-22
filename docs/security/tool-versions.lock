@@ -1,0 +1,148 @@
+# Chezburber Studios — security tool version lock (schema 1)
+# Canonical copy: chezburber-security/tooling/tool-versions.lock
+# Per-repository copies: <repo>/docs/security/tool-versions.lock (identical bytes)
+#
+# HOW UPDATES HAPPEN
+#   1. A Dependabot pull request (github-actions ecosystem) or a scheduled
+#      maintenance task opens a change to this file.
+#   2. Change ONE version and its artifact URL(s) and SHA-256/512 checksum(s).
+#      Get checksums from the official release checksum file or PyPI/npm
+#      metadata listed in the SOURCE comment above each tool.
+#   3. Run `scripts/security/install-tools.sh --clean` and
+#      `scripts/security/verify-tools.sh` to install with checksum checks and
+#      print the versions actually installed.
+#   4. Run `scripts/security/run-all.sh` in each repository and attach the
+#      diff summary to the pull request. Do not merge if a checksum fails.
+#   5. Record the version change in docs/security/findings-register.md
+#      (finding type: tool-update) when it changes scan results.
+#   Nothing in CI or the local scripts downloads "latest". A missing or
+#   mismatched checksum stops the install (fail closed).
+
+LOCK_SCHEMA=1
+LOCK_UPDATED=2026-12-21
+
+# ---------------------------------------------------------------------------
+# Gitleaks — secret scanning (history, working tree, staged files, pre-commit)
+# SOURCE: https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1
+#         checksum file: gitleaks_8.30.1_checksums.txt (asset of that release)
+# License: MIT
+# ---------------------------------------------------------------------------
+GITLEAKS_VERSION=8.30.1
+GITLEAKS_LINUX_X64_URL=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+GITLEAKS_LINUX_X64_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+GITLEAKS_DARWIN_ARM64_URL=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
+GITLEAKS_DARWIN_ARM64_SHA256=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+GITLEAKS_WINDOWS_X64_URL=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip
+GITLEAKS_WINDOWS_X64_SHA256=d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
+
+# ---------------------------------------------------------------------------
+# OSV-Scanner — dependency vulnerabilities from lockfiles
+# SOURCE: https://github.com/google/osv-scanner/releases/tag/v2.8.0
+#         checksum file: osv-scanner_SHA256SUMS (asset of that release)
+# License: Apache-2.0
+# ---------------------------------------------------------------------------
+OSV_SCANNER_VERSION=2.8.0
+OSV_SCANNER_LINUX_AMD64_URL=https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64
+OSV_SCANNER_LINUX_AMD64_SHA256=8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+OSV_SCANNER_LINUX_ARM64_URL=https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_arm64
+OSV_SCANNER_LINUX_ARM64_SHA256=ec0fa80a543d7d932b9dbc2e8dab5ccf683a10ca236dde51070509bb04a43f63
+OSV_SCANNER_DARWIN_ARM64_URL=https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_darwin_arm64
+OSV_SCANNER_DARWIN_ARM64_SHA256=43dae2cfd45e3ccddeef50218a098a89b35e6f72aad500b94095cea58fad3ee8
+OSV_SCANNER_WINDOWS_AMD64_URL=https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_windows_amd64.exe
+OSV_SCANNER_WINDOWS_AMD64_SHA256=ab2fb619a98d3288f99d275e4076054abf70d0acdc79b27a88c083533d2aed47
+
+# ---------------------------------------------------------------------------
+# Trivy — filesystem, configuration and container image scanning
+# SOURCE: https://github.com/aquasecurity/trivy/releases/tag/v0.77.0
+#         checksum file: trivy_0.77.0_checksums.txt (asset of that release)
+#         optional signature: trivy_0.77.0_checksums.txt.sigstore.json
+# License: Apache-2.0
+# ---------------------------------------------------------------------------
+TRIVY_VERSION=0.77.0
+TRIVY_LINUX_X64_URL=https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+TRIVY_LINUX_X64_SHA256=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+TRIVY_LINUX_ARM64_URL=https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-ARM64.tar.gz
+TRIVY_LINUX_ARM64_SHA256=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
+TRIVY_DARWIN_ARM64_URL=https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_macOS-ARM64.tar.gz
+TRIVY_DARWIN_ARM64_SHA256=83a0ed9b360e31c07b9bdfed3dadea01136f83fbe3b7f6f57112b2aa033783c5
+TRIVY_WINDOWS_X64_URL=https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_windows-64bit.zip
+TRIVY_WINDOWS_X64_SHA256=a9edb7f1fa8cc1617368dc9012a949448f37e0649f3995028bf15d0915115ceb
+
+# ---------------------------------------------------------------------------
+# Semgrep Community Edition — static code analysis with free community rules
+# SOURCE: https://pypi.org/project/semgrep/1.190.0/
+#         wheels are checked against their PyPI SHA-256 digest.
+#         Rulesets: p/default and p/owasp-top-ten (community registry rules,
+#         fetched at run time; see audit.md "Known limitations").
+# License: LGPL-2.1 (Semgrep CE engine)
+# ---------------------------------------------------------------------------
+SEMGREP_VERSION=1.190.0
+SEMGREP_LINUX_X64_URL=https://files.pythonhosted.org/packages/3f/42/7f8434f18c4a915ef59b444d074ad8a57cbec65d45df284f21654f94789d/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-manylinux_2_34_x86_64.whl
+SEMGREP_LINUX_X64_SHA256=6a93bd55b979c9bbb9297bc30d6df287e38ddb77fc4102ea03247075d751cadb
+SEMGREP_LINUX_ARM64_URL=https://files.pythonhosted.org/packages/ff/3f/aa8a96b3e3b8f92fea02c4539eb684f8860359fc17b1799006f2a121741e/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-manylinux_2_34_aarch64.whl
+SEMGREP_LINUX_ARM64_SHA256=ac42234b282d395bee8799512b1ef96c1b7b336a10875b915bae41aad9e36a08
+SEMGREP_DARWIN_ARM64_URL=https://files.pythonhosted.org/packages/cc/77/be85c2d82c1a2641c04c3fc8416790e30859eb8f1d454de755119cd38b51/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-macosx_11_0_arm64.whl
+SEMGREP_DARWIN_ARM64_SHA256=ca7376c3494760108044fed59025a2ea96259fb4de16d0fd1f585d4a61bc6999
+SEMGREP_WINDOWS_X64_URL=https://files.pythonhosted.org/packages/40/f5/b996f31eb4e46eecb3e08e5ca257415d1464555a166fd57a00bfaf85e38b/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-win_amd64.whl
+SEMGREP_WINDOWS_X64_SHA256=bf6f2f39523476944e15e40942123b0f172e404ef0e2f9bb28a16adf0c3ff762
+SEMGREP_RULESET_1=p/default
+SEMGREP_RULESET_2=p/owasp-top-ten
+
+# ---------------------------------------------------------------------------
+# OWASP ZAP — baseline scan in CI, active scan only on the isolated test env
+# SOURCE: Docker Hub tag zaproxy/zap-stable:2.17.1 (manifest-list digest).
+#         https://hub.docker.com/r/zaproxy/zap-stable/tags/2.17.1
+# CI and scripts always pull by digest: image@sha256:<digest>.
+# License: Apache-2.0
+# ---------------------------------------------------------------------------
+ZAP_VERSION=2.17.1
+ZAP_IMAGE=zaproxy/zap-stable
+ZAP_IMAGE_DIGEST=sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+ZAP_IMAGE_REF=zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+# Host names that ZAP must never scan. Production and public host names go here.
+ZAP_FORBIDDEN_HOSTS=chezburber.com,www.chezburber.com,family.chezburber.com,muzer.chezburber.com,carribrary.chezburber.com,backseat.chezburber.com,duckdns.org
+
+# ---------------------------------------------------------------------------
+# Fuzzing / property-based test engines
+# ---------------------------------------------------------------------------
+# fast-check — JavaScript/TypeScript fuzz targets (npm, exact version, integrity)
+# SOURCE: https://registry.npmjs.org/fast-check/5.0.1
+#         https://registry.npmjs.org/fast-check/-/fast-check-5.0.1.tgz
+# License: MIT
+FAST_CHECK_VERSION=5.0.1
+FAST_CHECK_TARBALL_URL=https://registry.npmjs.org/fast-check/-/fast-check-5.0.1.tgz
+FAST_CHECK_INTEGRITY=sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==
+
+# Hypothesis — Python fuzz targets (Carribrary tooling tests, exact version)
+# SOURCE: https://pypi.org/project/hypothesis/6.177.1/
+# License: MPL-2.0
+HYPOTHESIS_VERSION=6.177.1
+HYPOTHESIS_LINUX_X64_URL=https://files.pythonhosted.org/packages/c0/9c/e0b3acc71eba228c19b10811714e5a676c45116d54bfa51143169827593d/hypothesis-6.177.1-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+HYPOTHESIS_LINUX_X64_SHA256=6f956e31440e4ceb64298a66c4a2a63b1b9d49928791fe564fdc9eac834d0db3
+HYPOTHESIS_DARWIN_ARM64_URL=https://files.pythonhosted.org/packages/2d/d3/80a2487b3e08a697f258ce26329284911fa700e9f75684e7728e79147fe8/hypothesis-6.177.1-cp311-abi3-macosx_11_0_arm64.whl
+HYPOTHESIS_DARWIN_ARM64_SHA256=d1a45d8f4ed9308efdcabf738eaa39c5729627315fff14549ebf90c27e77d68a
+
+# AFL++ is recorded for completeness only. No Chezburber Studios repository
+# contains C or C++ code (see docs/security/audit.md), so AFL++ is not
+# installed or run. Add it to the lock with its release tarball SHA-256 when a
+# C/C++ target first appears.
+
+# ---------------------------------------------------------------------------
+# GitHub Actions used by the reusable workflows (pinned to full commit SHAs)
+# SOURCE: tag -> commit SHA read with `git ls-remote --tags <repo>`
+# Update with: dependabot (github-actions ecosystem) + review, then re-pin.
+# ---------------------------------------------------------------------------
+ACTION_CHECKOUT_VERSION=v7.0.1
+ACTION_CHECKOUT_SHA=3d3c42e5aac5ba805825da76410c181273ba90b1
+ACTION_SETUP_NODE_VERSION=v7.2.0
+ACTION_SETUP_NODE_SHA=8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+ACTION_SETUP_PYTHON_VERSION=v7.1.0
+ACTION_SETUP_PYTHON_SHA=6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+ACTION_SETUP_JAVA_VERSION=v6.3.0
+ACTION_SETUP_JAVA_SHA=d1374f8ac74474200d16ef8ecee22c7ae7a51880
+ACTION_UPLOAD_ARTIFACT_VERSION=v7.0.2
+ACTION_UPLOAD_ARTIFACT_SHA=cf430e030ddbb5b0abf93d22962f4752f3646cd9
+ACTION_CACHE_VERSION=v6.1.0
+ACTION_CACHE_SHA=55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+ACTION_SETUP_DOTNET_VERSION=v5.4.0
+ACTION_SETUP_DOTNET_SHA=26b0ec14cb23fa6904739307f278c14f94c95bf1

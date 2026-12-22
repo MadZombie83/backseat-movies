@@ -4,13 +4,13 @@ directories:
   app: app
   output: dist
 asar: true
-files:
-  - "**/*"
-  - "!**/*.map"
+fileOptions:
+  files:
+    - "**/*"
+    - "!**/*.map"
 win:
   icon: ../Assets/icon.ico
 linux:
-  syncDesktopName: true
   icon: ../Assets/icon.png
   target: AppImage
   category: AudioVideo

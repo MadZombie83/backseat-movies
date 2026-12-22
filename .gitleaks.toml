@@ -1,0 +1,19 @@
+# Base Gitleaks configuration for Chezburber Studios repositories.
+# Each repository keeps its own copy with documented, evidence-backed
+# allowlists. Never add an allowlist for a real secret: rotate it instead.
+title = "Chezburber Studios Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local security tooling directories and generated scan reports"
+paths = [
+  '''^\.security-tools/''',
+  '''^security-reports/''',
+  '''^node_modules/''',
+  '''^dist/''',
+  '''^build/''',
+  '''^release/''',
+  '''\.lock$''',
+]
