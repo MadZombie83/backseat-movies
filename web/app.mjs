@@ -1,5 +1,6 @@
 import qrcode from "./vendor/qrcode.mjs";
 import { setupDisplayControls } from "./display.mjs";
+import { setupBugReport } from "./bug-report-ui.mjs";
 import {
   VERSION,
   clockSample,
@@ -14,6 +15,16 @@ import {
 const params = new URLSearchParams(location.search);
 const tvViewer = params.get("tv") === "1" && window.parent !== window;
 if (tvViewer) document.body.classList.add("tv-viewer");
+setupBugReport({
+  win: window,
+  doc: document,
+  getContext: () => ({
+    desktop: !!window.backseatDesktop,
+    view: !connected ? "lobby" : id === host ? "room (host)" : "room (viewer)",
+    playback: state ? (state.playing ? "playing" : "paused") : "idle",
+    tvViewer,
+  }),
+});
 const $ = (id) => document.getElementById(id),
   v = $("video");
 let ws,
@@ -932,7 +943,8 @@ window.addEventListener("message", (event) => {
   };
 });
 const desktop = window.backseatDesktop;
-if (window.backseatTiming) document.querySelector(".help-link").hidden = true;
+if (window.backseatTiming)
+  document.querySelector(".brand-actions").hidden = true;
 if (desktop?.plex) {
   $("plexSource").hidden = false;
   $("plexSource").onclick = () =>
@@ -1014,7 +1026,7 @@ if (tvViewer) {
   };
   $("tvBack").hidden = false;
   $("tvBack").onclick = back;
-  document.querySelector(".help-link").hidden = true;
+  document.querySelector(".brand-actions").hidden = true;
   document.addEventListener("keydown", (event) => {
     if (event.keyCode === 10009 || event.key === "Escape") {
       if (document.fullscreenElement) return;

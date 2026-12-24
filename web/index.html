@@ -16,9 +16,14 @@
           <h1>Backseat <span>Movies</span></h1>
           <p>One Movie. Every Screen. Together.</p>
         </div>
-        <a class="help-link" href="/help.html" target="_blank" rel="noopener"
-          >Help</a
-        >
+        <div class="brand-actions">
+          <button type="button" id="reportBug" class="link-button">
+            Report a bug
+          </button>
+          <a class="help-link" href="/help.html" target="_blank" rel="noopener"
+            >Help</a
+          >
+        </div>
       </header>
       <div class="dashboard">
         <section class="setup" aria-labelledby="setupTitle">
@@ -263,6 +268,32 @@
         <button type="submit" id="browseShare">Browse movies</button>
         <button type="button" id="cancelShare">Cancel</button>
       </form>
+    </dialog>
+    <dialog id="bugDialog" aria-labelledby="bugTitle" aria-describedby="bugNote">
+      <h2 id="bugTitle">Report a bug</h2>
+      <p id="bugNote" class="bug-note">
+        Nothing is sent automatically. Review what is collected, add your
+        details, then copy, download or open a GitHub issue. Do not include
+        passwords, tokens, room codes, personal data or media details. For
+        security problems, see SECURITY.md or email
+        chezburbermerch@gmail.com.
+      </p>
+      <label for="bugPreview">Collected diagnostics (read only)</label>
+      <textarea id="bugPreview" rows="9" readonly></textarea>
+      <label for="bugNotes">What happened? (optional)</label>
+      <textarea
+        id="bugNotes"
+        rows="4"
+        maxlength="2000"
+        placeholder="Steps to reproduce, what you expected, and what happened instead."
+      ></textarea>
+      <div class="bug-actions">
+        <button type="button" id="bugCopy">Copy report</button>
+        <button type="button" id="bugDownload">Download report</button>
+        <button type="button" id="bugIssue">Open GitHub issue</button>
+        <button type="button" id="bugClose">Close</button>
+      </div>
+      <p id="bugStatus" role="status"></p>
     </dialog>
     <script src="/vendor/NoSleep.min.js"></script>
     <script type="module" src="/app.mjs"></script>

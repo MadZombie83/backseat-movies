@@ -368,10 +368,30 @@ video {
   }
 }
 
-.help-link {
+.brand-actions {
   margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 10px;
+}
+.help-link {
   color: var(--blue);
   padding: 0.65rem 0.3rem;
+}
+.link-button {
+  min-height: 42px;
+  padding: 0.65rem 0.3rem;
+  background: transparent;
+  border: 0;
+  color: var(--blue);
+  font-weight: 650;
+  text-decoration: underline;
+}
+.link-button:hover {
+  background: transparent;
+  color: #fff;
 }
 
 #setupPanel[open] > summary {
@@ -393,6 +413,56 @@ video {
 #inviteDialog::backdrop,
 #shareDialog::backdrop {
   background: #020915bd;
+}
+#bugDialog {
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+}
+#bugDialog::backdrop {
+  background: #020915bd;
+}
+.bug-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+#bugDialog label {
+  font-weight: 650;
+}
+#bugDialog textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  padding: 8px;
+  border: 1px solid #426586;
+  border-radius: 8px;
+  background: #071a2e;
+  color: #fff;
+  font: inherit;
+}
+#bugPreview {
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-height: 10rem;
+  resize: vertical;
+}
+#bugNotes {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+.bug-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+#bugStatus {
+  color: var(--muted);
+  font-size: 0.85rem;
+  min-height: 1.2em;
+  margin: 8px 0 0;
 }
 #inviteQr {
   display: block;

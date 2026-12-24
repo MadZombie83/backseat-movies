@@ -14,6 +14,8 @@ const assets = new Map(
     "help.html",
     "help.css",
     "app.mjs",
+    "bug-report.mjs",
+    "bug-report-ui.mjs",
     "display.mjs",
     "vendor/NoSleep.min.js",
     "vendor/qrcode.mjs",
