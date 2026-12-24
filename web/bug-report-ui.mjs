@@ -102,6 +102,11 @@ export function setupBugReport({
     status.textContent = "";
     preview.value = formatDiagnostics(build().diagnostics);
     if (!dialog.open) dialog.showModal();
+    // showModal() focuses the read-only preview first, which selects the end
+    // of the text and scrolls past the app and environment header. Start at
+    // the top, then move focus to the notes field.
+    preview.setSelectionRange(0, 0);
+    preview.scrollTop = 0;
     notes.focus();
   }
 
